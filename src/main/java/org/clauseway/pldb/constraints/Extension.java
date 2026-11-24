@@ -74,7 +74,7 @@ final class Extension {
 	/** Answers ⊕-folded per row: duplicate derivations factor by distributivity. */
 	static JoinMap<Reified<?>, Condition> fold(Iterable<Answer<Relation>> answers) {
 		return StreamSupport.stream(answers.spliterator(), false)
-				.reduce(JoinMap.empty(Condition.RING),
+				.reduce(JoinMap.<Reified<?>, Condition> empty(),
 						(l, r) -> l.append(r.getReified(), r.getCondition()).getOrElse(l),
 						Exceptions.throwingBiOp(UnsupportedOperationException::new));
 	}

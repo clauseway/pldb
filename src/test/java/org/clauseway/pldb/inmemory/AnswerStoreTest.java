@@ -17,7 +17,6 @@ import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 import org.clauseway.functional.Nothing;
-import org.clauseway.functional.algebra.BoundedSemiring;
 import org.clauseway.functional.algebra.Semirings;
 import org.clauseway.functional.fibers.Fiber;
 import org.clauseway.functional.fibers.schedulers.BreadthFirstScheduler;
@@ -139,9 +138,9 @@ public class AnswerStoreTest {
 	@Test
 	public void aRowThatCarriesAValueRefusesUntilTheValueDropsExplicitly() {
 		Measure<Long> cost = Measure.of(AnswerStoreTest.class, "cost", Semirings.MIN_PLUS);
-		BoundedSemiring<Measures> costs = Measures.boundedProduct(cost);
+		Measures costs = Measures.of(cost);
 		Answer<Relation> row = Answer.of(LOAN, row("m1", "c1").getReified(),
-				Condition.of(costs, Residues.TRUE, costs.one().with(cost, 250L)));
+				Condition.of(Residues.TRUE, costs.with(cost, 250L)));
 
 		assertThatThrownBy(() -> AnswerStore.empty()
 				.asserting(Collections.singletonList(row)))

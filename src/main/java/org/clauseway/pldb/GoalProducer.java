@@ -63,8 +63,10 @@ public final class GoalProducer implements AnswerProducer {
 				Residues.restate(probe.getArguments(), probe.getResidues(), anchor),
 				Tabling.call(rel, Tuple.ofAll(heads.map(Unifiable::getObjectUnifiable).toJavaArray()), () -> rule));
 		Query query = Query.of(seeded).tabled(table);
-		return start.map(query::slot).getOrElse(query).run().apply(answerPkg ->
-				Answer.capture(rel, answerPkg, anchor).flatMap(emit::emit));
+		return start.map(query::slot)
+				.getOrElse(query)
+				.run()
+				.apply(answerPkg -> Answer.capture(rel, answerPkg, anchor).flatMap(emit::emit));
 	}
 
 	@Override
