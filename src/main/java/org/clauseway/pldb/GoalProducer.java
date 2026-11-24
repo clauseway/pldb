@@ -60,7 +60,7 @@ public final class GoalProducer implements AnswerProducer {
 
 	@Override
 	public long estimate(Call<Relation> probe) {
-		TableEntry<Object> sealed = table.findSealedSubsumer(
+		TableEntry sealed = table.findSealedSubsumer(
 				Call.of(rel, probe.getArguments(), probe.getResidues()));
 		return sealed != null ? sealed.getAnswerCount() : Long.MAX_VALUE;
 	}

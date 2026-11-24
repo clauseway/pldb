@@ -91,7 +91,8 @@ public final class Answers {
 	 * The write doors' claim check: a row lands whole and decided — every
 	 * cell ground, the condition {@link Condition#ONE}. A wide cell
 	 * refuses by relation and column; a guarded row refuses toward the
-	 * explicit choice ({@link Answer#unconditional()}).
+	 * explicit choice ({@link Answer#unconditional()}). A row that carries
+	 * a value refuses with the value shown: a stored fact holds none.
 	 */
 	public static Answer<Relation> landable(Answer<Relation> row) {
 		List<Term<Object>> cells = positions(row.getReified());
@@ -102,10 +103,15 @@ public final class Answers {
 						+ " is not ground — a write lands whole rows only");
 			}
 		}
-		if (!Condition.ONE.equals(row.getCondition())) {
+		if (!row.getCondition().isUnconditional()) {
 			throw new IllegalStateException(row.getRelation().getName()
 					+ ": a guarded row cannot land — decide it, or drop the guard"
 					+ " explicitly (unconditional())");
+		}
+		if (!Condition.ONE.equals(row.getCondition())) {
+			throw new IllegalStateException(row.getRelation().getName()
+					+ ": a row that carries a value cannot land (" + row.getCondition()
+					+ ") — a stored fact holds no value");
 		}
 		return row;
 	}

@@ -17,10 +17,15 @@ import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 import org.clauseway.functional.Nothing;
+import org.clauseway.functional.algebra.BoundedSemiring;
+import org.clauseway.functional.algebra.Semirings;
 import org.clauseway.functional.fibers.Fiber;
 import org.clauseway.functional.fibers.schedulers.BreadthFirstScheduler;
 import org.clauseway.logic.solving.Condition;
 import org.clauseway.logic.solving.Call;
+import org.clauseway.logic.solving.Measure;
+import org.clauseway.logic.solving.Measures;
+import org.clauseway.logic.solving.Residues;
 import org.clauseway.logic.tabling.table.Table;
 import org.clauseway.logic.unification.structures.LOption;
 import org.clauseway.logic.unification.terms.Any;
@@ -129,6 +134,26 @@ public class AnswerStoreTest {
 		AnswerStore landed = AnswerStore.empty()
 				.asserting(Collections.singletonList(row.unconditional()));
 		assertThat(images(landed.answers(probe(lval("m1"), Any.of(1))))).hasSize(1);
+	}
+
+	@Test
+	public void aRowThatCarriesAValueRefusesEvenWithItsGuardDropped() {
+		Measure<Long> cost = Measure.of(AnswerStoreTest.class, "cost", Semirings.MIN_PLUS);
+		BoundedSemiring<Measures> costs = Measures.boundedProduct(cost);
+		Answer<Relation> row = Answer.of(LOAN, row("m1", "c1").getReified(),
+				Condition.of(costs, Residues.TRUE, costs.one().with(cost, 250L)));
+
+		assertThatThrownBy(() -> AnswerStore.empty()
+				.asserting(Collections.singletonList(row)))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("loan")
+				.hasMessageContaining("[cost: 250]")
+				.hasMessageContaining("a stored fact holds no value");
+
+		assertThatThrownBy(() -> AnswerStore.empty()
+				.asserting(Collections.singletonList(row.unconditional())))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("a stored fact holds no value");
 	}
 
 	@Test
