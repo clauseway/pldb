@@ -136,6 +136,9 @@ final class TableParkingPropagator extends ParkingPropagator<TableConstraints> {
 	 * survivor's commit). The parking leg of enforce's row-wise discipline;
 	 * the re-wake matters because a branch whose row binds nothing (a wide
 	 * or conditional row) would otherwise leave the record parked at reify.
+	 * A row that binds wakes the record by the binding, and that verdict has
+	 * committed and retired it: the re-wake then has nothing to do, so each
+	 * branch commits once and takes its row's value once.
 	 */
 	Goal enumerate(Array<? extends Term<?>> watched) {
 		return st -> k -> {
@@ -147,11 +150,22 @@ final class TableParkingPropagator extends ParkingPropagator<TableConstraints> {
 					.flatMap(probe -> extension(probe, st))
 					.flatMap(extension ->
 							Extension.branchRestates(Extension.live(walked, extension, theory(st)), walked)
-									.map(branch -> (Goal) Conjunction.of(branch, Propagation.activate(this)))
+									.map(branch -> (Goal) Conjunction.of(branch, rewake()))
 									.reduce(Goal::or)
 									.orElseGet(Goal::failure)
 									.apply(st).apply(k));
 		};
+	}
+
+	/** The record stated again where it still stands; a record a verdict has retired stays retired. */
+	private Goal rewake() {
+		return st -> k -> (stands(st) ? (Goal) Propagation.activate(this) : Goal.success()).apply(st).apply(k);
+	}
+
+	private boolean stands(Knowledge pkg) {
+		return Constraint.in(pkg, TableConstraints.class)
+				.map(store -> store.getTheory().atoms().contains(this))
+				.getOrElse(false);
 	}
 
 	/**

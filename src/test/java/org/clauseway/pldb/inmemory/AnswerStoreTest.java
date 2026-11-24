@@ -137,7 +137,7 @@ public class AnswerStoreTest {
 	}
 
 	@Test
-	public void aRowThatCarriesAValueRefusesEvenWithItsGuardDropped() {
+	public void aRowThatCarriesAValueRefusesUntilTheValueDropsExplicitly() {
 		Measure<Long> cost = Measure.of(AnswerStoreTest.class, "cost", Semirings.MIN_PLUS);
 		BoundedSemiring<Measures> costs = Measures.boundedProduct(cost);
 		Answer<Relation> row = Answer.of(LOAN, row("m1", "c1").getReified(),
@@ -153,7 +153,11 @@ public class AnswerStoreTest {
 		assertThatThrownBy(() -> AnswerStore.empty()
 				.asserting(Collections.singletonList(row.unconditional())))
 				.isInstanceOf(IllegalStateException.class)
-				.hasMessageContaining("a stored fact holds no value");
+				.hasMessageContaining("unweighted");
+
+		AnswerStore landed = AnswerStore.empty()
+				.asserting(Collections.singletonList(row.unweighted()));
+		assertThat(images(landed.answers(probe(lval("m1"), Any.of(1))))).hasSize(1);
 	}
 
 	@Test

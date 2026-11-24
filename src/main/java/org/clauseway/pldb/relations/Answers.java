@@ -92,7 +92,8 @@ public final class Answers {
 	 * cell ground, the condition {@link Condition#ONE}. A wide cell
 	 * refuses by relation and column; a guarded row refuses toward the
 	 * explicit choice ({@link Answer#unconditional()}). A row that carries
-	 * a value refuses with the value shown: a stored fact holds none.
+	 * a value refuses with the value shown, toward the explicit
+	 * choice ({@link Answer#unweighted()}): a stored fact holds none.
 	 */
 	public static Answer<Relation> landable(Answer<Relation> row) {
 		List<Term<Object>> cells = positions(row.getReified());
@@ -111,7 +112,8 @@ public final class Answers {
 		if (!Condition.ONE.equals(row.getCondition())) {
 			throw new IllegalStateException(row.getRelation().getName()
 					+ ": a row that carries a value cannot land (" + row.getCondition()
-					+ ") — a stored fact holds no value");
+					+ ") — a stored fact holds no value; put the value in a column, or"
+					+ " drop it explicitly (unweighted())");
 		}
 		return row;
 	}

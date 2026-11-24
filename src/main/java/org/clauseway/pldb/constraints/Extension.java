@@ -13,6 +13,7 @@ import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 import lombok.Value;
 import org.clauseway.functional.Exceptions;
+import org.clauseway.functional.fibers.Cont;
 import org.clauseway.functional.fibers.Fiber;
 import org.clauseway.functional.tuples.Tuple;
 import org.clauseway.logic.constraints.store.Theory;
@@ -22,8 +23,10 @@ import org.clauseway.logic.lattice.Update;
 import org.clauseway.logic.lattice.Verdict;
 import org.clauseway.logic.solving.JoinMap;
 import org.clauseway.logic.solving.Condition;
+import org.clauseway.logic.solving.Measures;
 import org.clauseway.logic.solving.Residues;
 import org.clauseway.logic.solving.Call;
+import org.clauseway.logic.tabling.table.Table;
 import org.clauseway.logic.unification.terms.Reified;
 import org.clauseway.logic.unification.terms.Term;
 import org.clauseway.logic.unification.terms.Unifiable;
@@ -127,28 +130,52 @@ final class Extension {
 
 	/**
 	 * The committing verdict: the constraint dissolves into the ⊕ of its live
-	 * disjuncts, imposed — one branch per (entry, conjunct), each the same
-	 * restate delivery uses, spliced into the run lane after quiescence.
+	 * disjuncts, imposed — one branch per (entry, piece), each the same
+	 * restate delivery uses, spliced into the run lane after quiescence. The
+	 * piece's value is taken here and nowhere else: the commit happens once
+	 * per derivation, and a value taken twice would count twice.
 	 */
 	static Verdict discharge(List<Row> live, Array<Term<?>> walked,
 			UnaryOperator<Theory<TableConstraints>> retire) {
-		Goal body = branchRestates(live, walked)
+		Unifiable<?> anchor = anchor(walked);
+		Goal body = live.stream()
+				.flatMap(row -> row.getCondition().pieces().toJavaStream()
+						.map(piece -> Residues.restate(row.getImage(), piece._1, anchor)
+								.and(valued(piece._2))))
 				.reduce(Goal::or)
 				.orElseGet(Goal::failure);
 		return Verdict.update((state, theory) ->
 				Update.applied(retire.apply(cast(theory))).withRun(body));
 	}
 
-	/** One goal per (entry, conjunct): the row restated whole at the walked anchor. */
+	/**
+	 * One goal per (entry, conjunct): the row restated whole at the walked
+	 * anchor. A region only — restating twice imposes nothing new, so a
+	 * grounding branch may restate before the commit does.
+	 */
 	static Stream<Goal> branchRestates(List<Row> live, Array<Term<?>> walked) {
-		Unifiable<?> anchor = lval(Tuple.ofAll(walked.map(Term::getObjectTerm).toJavaArray()));
+		Unifiable<?> anchor = anchor(walked);
 		return live.stream()
 				.flatMap(row -> row.getCondition().conjuncts().toJavaStream()
 						.map(conjunct -> Residues.restate(row.getImage(), conjunct, anchor)));
 	}
 
+	private static Unifiable<?> anchor(Array<Term<?>> walked) {
+		return lval(Tuple.ofAll(walked.map(Term::getObjectTerm).toJavaArray()));
+	}
+
+	/** The solve's table multiplies {@code value} into the running value; outside a solve there is none to keep. */
+	private static Goal valued(Measures value) {
+		return Goal.goal(pkg -> Cont.just(pkg.getStores().get(Table.class)
+						.map(Table.class::cast)
+						.map(table -> table.absorb(pkg, value))
+						.getOrElse(pkg)))
+				.named("valued");
+	}
+
+	/** TRUE at the best value: the row imposes no region and changes no value. */
 	private static boolean isUnconditional(Row only) {
-		return Condition.ONE.equals(only.getCondition());
+		return only.getCondition().isOne();
 	}
 
 	private static boolean isGround(Row only) {
