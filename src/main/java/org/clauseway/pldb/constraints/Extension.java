@@ -26,7 +26,6 @@ import org.clauseway.logic.solving.Condition;
 import org.clauseway.logic.solving.Measures;
 import org.clauseway.logic.solving.Residues;
 import org.clauseway.logic.solving.Call;
-import org.clauseway.logic.tabling.table.Table;
 import org.clauseway.logic.unification.terms.Reified;
 import org.clauseway.logic.unification.terms.Term;
 import org.clauseway.logic.unification.terms.Unifiable;
@@ -103,7 +102,7 @@ final class Extension {
 		if (live.stream().anyMatch(row -> entailed(row, walked))) {
 			return Verdict.subsumed();
 		}
-		if (walked.forAll(w -> w.isVal())) {
+		if (walked.forAll(Term::isVal)) {
 			return discharge(live, walked, retire);
 		}
 		if (live.size() == 1) {
@@ -164,13 +163,9 @@ final class Extension {
 		return lval(Tuple.ofAll(walked.map(Term::getObjectTerm).toJavaArray()));
 	}
 
-	/** The solve's table multiplies {@code value} into the running value; outside a solve there is none to keep. */
+	/** The piece's value multiplied into the derivation's running value. */
 	private static Goal valued(Measures value) {
-		return Goal.goal(pkg -> Cont.just(pkg.getStores().get(Table.class)
-						.map(Table.class::cast)
-						.map(table -> table.absorb(pkg, value))
-						.getOrElse(pkg)))
-				.named("valued");
+		return Goal.goal(pkg -> Cont.just(value.takenInto(pkg))).named("valued");
 	}
 
 	/** TRUE at the best value: the row imposes no region and changes no value. */
@@ -179,7 +174,7 @@ final class Extension {
 	}
 
 	private static boolean isGround(Row only) {
-		return only.getCells().forAll(cell -> cell.isVal());
+		return only.getCells().forAll(Term::isVal);
 	}
 
 	/**

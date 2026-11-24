@@ -23,6 +23,7 @@ import org.clauseway.logic.lattice.Verdict;
 import org.clauseway.logic.solving.JoinMap;
 import org.clauseway.logic.solving.Condition;
 import org.clauseway.logic.solving.Call;
+import org.clauseway.logic.solving.Measures;
 import org.clauseway.logic.tabling.table.Table;
 import org.clauseway.logic.unification.MiniKanren;
 import org.clauseway.logic.unification.Substitutions;
@@ -87,7 +88,16 @@ final class TableParkingPropagator extends ParkingPropagator<TableConstraints> {
 	 */
 	static TableParkingPropagator rule(Relation rel, Goal rule, Array<Unifiable<?>> heads) {
 		return new TableParkingPropagator(rel, "tabled",
-				pkg -> GoalProducer.of(rel, rule, heads.toJavaList(), tableOf(pkg, rel)), heads);
+				pkg -> producing(pkg, rel, rule, heads), heads);
+	}
+
+	/** The rule's production starts where the asking solve's derivations start: its measures, each at one. */
+	private static AnswerProducer producing(Knowledge pkg, Relation rel, Goal rule, Array<Unifiable<?>> heads) {
+		Table table = tableOf(pkg, rel);
+		return pkg.getStores().get(Measures.class)
+				.map(Measures.class::cast)
+				.<AnswerProducer> map(running -> GoalProducer.of(rel, rule, heads.toJavaList(), table, running.one()))
+				.getOrElse(() -> GoalProducer.of(rel, rule, heads.toJavaList(), table));
 	}
 
 	private static Table tableOf(Knowledge pkg, Relation rel) {
@@ -143,7 +153,7 @@ final class TableParkingPropagator extends ParkingPropagator<TableConstraints> {
 	Goal enumerate(Array<? extends Term<?>> watched) {
 		return st -> k -> {
 			Array<Term<?>> walked = watched.map(t -> (Term<?>) st.walk(t));
-			if (walked.forAll(w -> w.isVal())) {
+			if (walked.forAll(Term::isVal)) {
 				return Goal.success().apply(st).apply(k);
 			}
 			return Extension.probe(st, rel, walked)
