@@ -109,7 +109,7 @@ final class Extension {
 			Row only = live.get(0);
 			if (isUnconditional(only) && isGround(only)) {
 				return Verdict.update((state, theory) ->
-						TableConstraints.collapse(state, cast(theory), walked,
+						TableConstraints.collapse(state, retire.apply(cast(theory)), walked,
 								Array.ofAll(only.getCells().map(Term::get))));
 			}
 			return discharge(live, walked, retire);
@@ -125,6 +125,23 @@ final class Extension {
 		return Verdict.update((state, theory) ->
 				TableConstraints.narrowPatterns(state, cast(theory), walked,
 						live.stream().map(Row::getCells).collect(Collectors.toList())));
+	}
+
+	/**
+	 * The forced verdict of a record that must not stay parked: no live
+	 * entry fails, an entailed entry retires the record with nothing left
+	 * to impose, and anything else commits through {@link #discharge}
+	 * whatever is still free.
+	 */
+	static Verdict commit(Array<Term<?>> walked, List<Row> live,
+			UnaryOperator<Theory<TableConstraints>> retire) {
+		if (live.isEmpty()) {
+			return Verdict.fail();
+		}
+		if (live.stream().anyMatch(row -> entailed(row, walked))) {
+			return Verdict.update((state, theory) -> Update.applied(retire.apply(cast(theory))));
+		}
+		return discharge(live, walked, retire);
 	}
 
 	/**
@@ -145,18 +162,6 @@ final class Extension {
 				.orElseGet(Goal::failure);
 		return Verdict.update((state, theory) ->
 				Update.applied(retire.apply(cast(theory))).withRun(body));
-	}
-
-	/**
-	 * One goal per (entry, conjunct): the row restated whole at the walked
-	 * anchor. A region only — restating twice imposes nothing new, so a
-	 * grounding branch may restate before the commit does.
-	 */
-	static Stream<Goal> branchRestates(List<Row> live, Array<Term<?>> walked) {
-		Unifiable<?> anchor = anchor(walked);
-		return live.stream()
-				.flatMap(row -> row.getCondition().conjuncts().toJavaStream()
-						.map(conjunct -> Residues.restate(row.getImage(), conjunct, anchor)));
 	}
 
 	private static Unifiable<?> anchor(Array<Term<?>> walked) {
