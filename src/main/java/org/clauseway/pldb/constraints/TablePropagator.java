@@ -93,9 +93,9 @@ final class TablePropagator extends Propagator<TableConstraints> {
 	 */
 	Fiber<Revision> grounding(Theory<TableConstraints> theory, Knowledge pkg) {
 		Array<Term<?>> walked = watchedTerms().map(t -> (Term<?>) pkg.walk(t));
-		List<Extension.Row> live = Extension.live(walked,
-				Extension.fold(source.answers(Extension.probe(pkg, rel, walked).ground())), theory);
-		return Fiber.done(Extension.grounding(live, walked, theory.without(this)));
+		return Extension.probe(pkg, rel, walked)
+				.map(probe -> Extension.live(walked, Extension.fold(source.answers(probe)), theory))
+				.map(live -> Extension.grounding(live, walked, theory.without(this)));
 	}
 
 	/**
