@@ -112,8 +112,9 @@ final class Extension {
 		if (live.size() == 1) {
 			Row only = live.get(0);
 			if (isUnconditional(only) && isGround(only)) {
+				// the bindings say all the record says, so it leaves with them
 				return Verdict.update((state, theory) ->
-						TableConstraints.collapse(state, cast(theory), walked,
+						TableConstraints.collapse(state, retire.apply(cast(theory)), walked,
 								Array.ofAll(only.getCells().map(Term::get))));
 			}
 			return discharge(live, walked, retire);

@@ -69,4 +69,18 @@ public class PostedGroundingReadsTest {
 					.isEqualTo(2);
 		});
 	}
+
+	private static long readsToJoin(int legs) {
+		Unifiable<Integer> from = lvar();
+		Unifiable<Integer> via = lvar();
+		return readsToAnswer(legs,
+				db -> leg(db, from, via).posted().and(leg(db, via, lvar()).posted()), from, legs - 1);
+	}
+
+	@Test(timeout = 5000)
+	public void aJoinedPostedLiteralIsReadOnceMoreForEachRowOfTheOther() {
+		// the posts and the narrowing they trade read the same number of times whatever the size;
+		// after one literal grounds, the other is read once under each of its rows
+		assertThat(readsToJoin(40) - readsToJoin(10)).isEqualTo(30);
+	}
 }
