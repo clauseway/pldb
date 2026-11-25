@@ -11,6 +11,7 @@ import org.clauseway.functional.tuples.Tuple;
 import org.clauseway.logic.constraints.Propagation;
 import org.clauseway.logic.constraints.store.Constraint;
 import org.clauseway.logic.constraints.store.Theory;
+import org.clauseway.logic.goals.Conjunction;
 import org.clauseway.logic.goals.Goal;
 import org.clauseway.logic.goals.Knowledge;
 import org.clauseway.logic.lattice.Propagator;
@@ -38,18 +39,11 @@ final class TablePropagator extends Propagator<TableConstraints> {
 
 	private final AnswerSource source;
 	private final Relation rel;
-	/** The record's committing form: stated at grounding, it commits at its first examination and retires the parked record with itself. */
-	private final boolean committing;
 
 	TablePropagator(AnswerSource source, Relation rel, Array<? extends Term<?>> args) {
-		this(source, rel, args, false);
-	}
-
-	private TablePropagator(AnswerSource source, Relation rel, Array<? extends Term<?>> args, boolean committing) {
 		super(args);
 		this.source = source;
 		this.rel = rel;
-		this.committing = committing;
 	}
 
 	@Override
@@ -57,9 +51,7 @@ final class TablePropagator extends Propagator<TableConstraints> {
 		Array<Term<?>> walked = watchedTerms().map(t -> (Term<?>) pkg.walk(t));
 		List<Extension.Row> live = Extension.live(walked,
 				Extension.fold(source.answers(Extension.probe(pkg, rel, walked).ground())), theory(pkg));
-		return committing
-				? Extension.commit(walked, live, theory -> theory.without(this).without(new TablePropagator(source, rel, watchedTerms(), false)))
-				: Extension.verdict(walked, live, theory -> theory.without(this));
+		return Extension.verdict(walked, live, theory -> theory.without(this));
 	}
 
 	private static Theory<TableConstraints> theory(Knowledge pkg) {
@@ -68,7 +60,7 @@ final class TablePropagator extends Propagator<TableConstraints> {
 
 	@Override
 	public TablePropagator watching(Array<? extends Term<?>> terms) {
-		return new TablePropagator(source, rel, terms, committing);
+		return new TablePropagator(source, rel, terms);
 	}
 
 	@Override
@@ -78,7 +70,7 @@ final class TablePropagator extends Propagator<TableConstraints> {
 
 	@Override
 	public String name() {
-		return rel.getName() + "@" + source.id() + (committing ? " committing" : "");
+		return rel.getName() + "@" + source.id();
 	}
 
 	@Override
@@ -97,9 +89,9 @@ final class TablePropagator extends Propagator<TableConstraints> {
 	}
 
 	/**
-	 * Ground the record: its committing form is stated, and its one
-	 * examination retires the record and runs one branch per live row.
-	 * Exactly the rows, never a cartesian product of columns. All-ground
+	 * Branch over the record's LIVE disjuncts — each branch restates its row
+	 * whole and RE-WAKES the record so the verdict that follows discharges
+	 * it. Exactly the rows, never a cartesian product of columns. All-ground
 	 * is a no-op: the record verifies itself through the ordinary wake.
 	 */
 	Goal enumerate(Array<? extends Term<?>> watched) {
@@ -108,7 +100,13 @@ final class TablePropagator extends Propagator<TableConstraints> {
 			if (walked.forAll(Term::isVal)) {
 				return Cont.just(s);
 			}
-			return Propagation.activate(new TablePropagator(source, rel, watched, true)).apply(s);
+			List<Extension.Row> live = Extension.live(walked,
+					Extension.fold(source.answers(Extension.probe(s, rel, walked).ground())), theory(s));
+			return Extension.branchRestates(live, walked)
+					.map(branch -> (Goal) Conjunction.of(branch, Propagation.activate(this)))
+					.reduce(Goal::or)
+					.orElseGet(Goal::failure)
+					.apply(s);
 		};
 	}
 

@@ -15,6 +15,7 @@ import org.clauseway.functional.tuples.Tuple;
 import org.clauseway.logic.constraints.Propagation;
 import org.clauseway.logic.constraints.store.Constraint;
 import org.clauseway.logic.constraints.store.Theory;
+import org.clauseway.logic.goals.Conjunction;
 import org.clauseway.logic.goals.Goal;
 import org.clauseway.logic.goals.Knowledge;
 import org.clauseway.logic.lattice.ParkingPropagator;
@@ -66,22 +67,13 @@ final class TableParkingPropagator extends ParkingPropagator<TableConstraints> {
 	private final Relation rel;
 	private final String label;
 	private final Function<Knowledge, AnswerProducer> producer;
-	/** The record's committing form: stated at grounding, it commits at its first examination and retires the parked record with itself. */
-	private final boolean committing;
 
 	private TableParkingPropagator(Relation rel, String label,
 			Function<Knowledge, AnswerProducer> producer, Array<? extends Term<?>> watchedTerms) {
-		this(rel, label, producer, watchedTerms, false);
-	}
-
-	private TableParkingPropagator(Relation rel, String label,
-			Function<Knowledge, AnswerProducer> producer, Array<? extends Term<?>> watchedTerms,
-			boolean committing) {
 		super(watchedTerms);
 		this.rel = rel;
 		this.label = label;
 		this.producer = producer;
-		this.committing = committing;
 	}
 
 	/** The producer kind: one producer, whatever package the examination arrives in. */
@@ -120,11 +112,9 @@ final class TableParkingPropagator extends ParkingPropagator<TableConstraints> {
 		Array<Term<?>> walked = watchedTerms().map(t -> (Term<?>) pkg.walk(t));
 		return Extension.probe(pkg, rel, walked)
 				.flatMap(probe -> extension(probe, pkg))
-				.map(extension -> committing
-						? Extension.commit(walked, Extension.live(walked, extension, theory(pkg)),
-								theory -> theory.without(this).without(new TableParkingPropagator(rel, label, producer, watchedTerms(), false)))
-						: Extension.verdict(walked, Extension.live(walked, extension, theory(pkg)),
-								theory -> theory.without(this)));
+				.map(extension -> Extension.verdict(walked,
+						Extension.live(walked, extension, theory(pkg)),
+						theory -> theory.without(this)));
 	}
 
 	private static Theory<TableConstraints> theory(Knowledge pkg) {
@@ -150,12 +140,15 @@ final class TableParkingPropagator extends ParkingPropagator<TableConstraints> {
 	}
 
 	/**
-	 * The record's reify-time grounding: the record's committing form is
-	 * stated, and its one examination retires the record and runs one
-	 * branch per live row and piece — the same commit a wake reaches when
-	 * every watched term is ground, so each branch takes its row's value
-	 * once. All-ground is a no-op: the record verifies itself through the
-	 * ordinary wake.
+	 * The record's reify-time grounding: branch over the live disjuncts —
+	 * each branch restates its row whole, then RE-WAKES the record so the
+	 * verdict that follows discharges it (all-ground, entailed, or the lone
+	 * survivor's commit). The parking leg of enforce's row-wise discipline;
+	 * the re-wake matters because a branch whose row binds nothing (a wide
+	 * or conditional row) would otherwise leave the record parked at reify.
+	 * A row that binds wakes the record by the binding, and that verdict has
+	 * committed and retired it: the re-wake then has nothing to do, so each
+	 * branch commits once and takes its row's value once.
 	 */
 	Goal enumerate(Array<? extends Term<?>> watched) {
 		return st -> k -> {
@@ -163,9 +156,26 @@ final class TableParkingPropagator extends ParkingPropagator<TableConstraints> {
 			if (walked.forAll(Term::isVal)) {
 				return Goal.success().apply(st).apply(k);
 			}
-			return Propagation.activate(new TableParkingPropagator(rel, label, producer, watched, true))
-					.apply(st).apply(k);
+			return Extension.probe(st, rel, walked)
+					.flatMap(probe -> extension(probe, st))
+					.flatMap(extension ->
+							Extension.branchRestates(Extension.live(walked, extension, theory(st)), walked)
+									.map(branch -> (Goal) Conjunction.of(branch, rewake()))
+									.reduce(Goal::or)
+									.orElseGet(Goal::failure)
+									.apply(st).apply(k));
 		};
+	}
+
+	/** The record stated again where it still stands; a record a verdict has retired stays retired. */
+	private Goal rewake() {
+		return st -> k -> (stands(st) ? (Goal) Propagation.activate(this) : Goal.success()).apply(st).apply(k);
+	}
+
+	private boolean stands(Knowledge pkg) {
+		return Constraint.in(pkg, TableConstraints.class)
+				.map(store -> store.getTheory().atoms().contains(this))
+				.getOrElse(false);
 	}
 
 	/**
@@ -190,7 +200,7 @@ final class TableParkingPropagator extends ParkingPropagator<TableConstraints> {
 
 	@Override
 	public ParkingPropagator<TableConstraints> watching(Array<? extends Term<?>> terms) {
-		return new TableParkingPropagator(rel, label, producer, terms, committing);
+		return new TableParkingPropagator(rel, label, producer, terms);
 	}
 
 	@Override
@@ -200,7 +210,7 @@ final class TableParkingPropagator extends ParkingPropagator<TableConstraints> {
 
 	@Override
 	public String name() {
-		return rel.getName() + "@" + label + (committing ? " committing" : "");
+		return rel.getName() + "@" + label;
 	}
 
 	@Override
