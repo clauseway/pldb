@@ -12,10 +12,9 @@ import org.clauseway.functional.Nothing;
 import org.clauseway.functional.fibers.Fiber;
 import org.clauseway.functional.fibers.interpreter.Scope;
 import org.clauseway.functional.tuples.Tuple;
-import org.clauseway.logic.constraints.Propagation;
 import org.clauseway.logic.constraints.store.Constraint;
+import org.clauseway.logic.constraints.store.Revision;
 import org.clauseway.logic.constraints.store.Theory;
-import org.clauseway.logic.goals.Conjunction;
 import org.clauseway.logic.goals.Goal;
 import org.clauseway.logic.goals.Knowledge;
 import org.clauseway.logic.lattice.ParkingPropagator;
@@ -140,42 +139,17 @@ final class TableParkingPropagator extends ParkingPropagator<TableConstraints> {
 	}
 
 	/**
-	 * The record's reify-time grounding: branch over the live disjuncts —
-	 * each branch restates its row whole, then RE-WAKES the record so the
-	 * verdict that follows discharges it (all-ground, entailed, or the lone
-	 * survivor's commit). The parking leg of enforce's row-wise discipline;
-	 * the re-wake matters because a branch whose row binds nothing (a wide
-	 * or conditional row) would otherwise leave the record parked at reify.
-	 * A row that binds wakes the record by the binding, and that verdict has
-	 * committed and retired it: the re-wake then has nothing to do, so each
-	 * branch commits once and takes its row's value once.
+	 * How the record grounds as the answer leaves: the extension is drained
+	 * once, the record leaves the theory, and its live disjuncts are the
+	 * alternatives. A row that binds nothing (a wide or conditional row)
+	 * still grounds the record, because the record is gone with it.
 	 */
-	Goal enumerate(Array<? extends Term<?>> watched) {
-		return st -> k -> {
-			Array<Term<?>> walked = watched.map(t -> (Term<?>) st.walk(t));
-			if (walked.forAll(Term::isVal)) {
-				return Goal.success().apply(st).apply(k);
-			}
-			return Extension.probe(st, rel, walked)
-					.flatMap(probe -> extension(probe, st))
-					.flatMap(extension ->
-							Extension.branchRestates(Extension.live(walked, extension, theory(st)), walked)
-									.map(branch -> (Goal) Conjunction.of(branch, rewake()))
-									.reduce(Goal::or)
-									.orElseGet(Goal::failure)
-									.apply(st).apply(k));
-		};
-	}
-
-	/** The record stated again where it still stands; a record a verdict has retired stays retired. */
-	private Goal rewake() {
-		return st -> k -> (stands(st) ? (Goal) Propagation.activate(this) : Goal.success()).apply(st).apply(k);
-	}
-
-	private boolean stands(Knowledge pkg) {
-		return Constraint.in(pkg, TableConstraints.class)
-				.map(store -> store.getTheory().atoms().contains(this))
-				.getOrElse(false);
+	Fiber<Revision> grounding(Theory<TableConstraints> theory, Knowledge pkg) {
+		Array<Term<?>> walked = watchedTerms().map(t -> (Term<?>) pkg.walk(t));
+		return Extension.probe(pkg, rel, walked)
+				.flatMap(probe -> extension(probe, pkg))
+				.map(extension -> Extension.grounding(Extension.live(walked, extension, theory),
+						walked, theory.without(this)));
 	}
 
 	/**

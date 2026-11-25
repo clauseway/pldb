@@ -1,18 +1,16 @@
 package org.clauseway.pldb.constraints;
 
 // ABOUTME: A posted table as a propagator schema: re-narrowing through the index
-// ABOUTME: on wake, and the row enumerator enforce uses to ground survivors.
+// ABOUTME: on wake, and the grounding enforce asks of a surviving record.
 
 import static org.clauseway.logic.unification.terms.LVal.lval;
 
 import java.util.List;
-import org.clauseway.functional.fibers.Cont;
+import org.clauseway.functional.fibers.Fiber;
 import org.clauseway.functional.tuples.Tuple;
-import org.clauseway.logic.constraints.Propagation;
 import org.clauseway.logic.constraints.store.Constraint;
+import org.clauseway.logic.constraints.store.Revision;
 import org.clauseway.logic.constraints.store.Theory;
-import org.clauseway.logic.goals.Conjunction;
-import org.clauseway.logic.goals.Goal;
 import org.clauseway.logic.goals.Knowledge;
 import org.clauseway.logic.lattice.Propagator;
 import org.clauseway.logic.lattice.Verdict;
@@ -28,7 +26,7 @@ import org.clauseway.vavr.collection.Array;
 /**
  * The record's re-examination, POSITIONAL over the watched terms: walk, probe
  * the source by the call key under the current bindings, filter by the live
- * supports of whatever is free, verdict. Also the record's ROW ENUMERATOR: the
+ * supports of whatever is free, verdict. Also the record's GROUNDING: the
  * owning store recognizes this schema on its own propagators and grounds a
  * surviving record at reify by branching over its live candidate rows —
  * {@code posted} is self-sufficient whether or not anything joins it. The name
@@ -89,25 +87,15 @@ final class TablePropagator extends Propagator<TableConstraints> {
 	}
 
 	/**
-	 * Branch over the record's LIVE disjuncts — each branch restates its row
-	 * whole and RE-WAKES the record so the verdict that follows discharges
-	 * it. Exactly the rows, never a cartesian product of columns. All-ground
-	 * is a no-op: the record verifies itself through the ordinary wake.
+	 * How the record grounds as the answer leaves: its live rows are read
+	 * once, the record leaves the theory, and the rows are the alternatives.
+	 * Exactly the rows, never a cartesian product of columns.
 	 */
-	Goal enumerate(Array<? extends Term<?>> watched) {
-		return s -> {
-			Array<Term<?>> walked = watched.map(t -> (Term<?>) s.walk(t));
-			if (walked.forAll(Term::isVal)) {
-				return Cont.just(s);
-			}
-			List<Extension.Row> live = Extension.live(walked,
-					Extension.fold(source.answers(Extension.probe(s, rel, walked).ground())), theory(s));
-			return Extension.branchRestates(live, walked)
-					.map(branch -> (Goal) Conjunction.of(branch, Propagation.activate(this)))
-					.reduce(Goal::or)
-					.orElseGet(Goal::failure)
-					.apply(s);
-		};
+	Fiber<Revision> grounding(Theory<TableConstraints> theory, Knowledge pkg) {
+		Array<Term<?>> walked = watchedTerms().map(t -> (Term<?>) pkg.walk(t));
+		List<Extension.Row> live = Extension.live(walked,
+				Extension.fold(source.answers(Extension.probe(pkg, rel, walked).ground())), theory);
+		return Fiber.done(Extension.grounding(live, walked, theory.without(this)));
 	}
 
 	/**

@@ -5,6 +5,7 @@ package org.clauseway.pldb.constraints;
 
 import static org.clauseway.logic.unification.terms.LVal.lval;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
@@ -16,6 +17,9 @@ import org.clauseway.functional.Exceptions;
 import org.clauseway.functional.fibers.Cont;
 import org.clauseway.functional.fibers.Fiber;
 import org.clauseway.functional.tuples.Tuple;
+import org.clauseway.logic.constraints.store.Constraint;
+import org.clauseway.logic.constraints.store.Revision;
+import org.clauseway.logic.constraints.store.Suspension;
 import org.clauseway.logic.constraints.store.Theory;
 import org.clauseway.logic.goals.Goal;
 import org.clauseway.logic.goals.Knowledge;
@@ -40,7 +44,7 @@ import org.clauseway.vavr.collection.IndexedSeq;
  * the Condition ⊕ᵢ (t=rᵢ ⊗ Cᵢ), folded per row, filtered by unification
  * compatibility, and read off as the verdict ladder. The kinds differ only
  * in how the extension arrives — a sync enumeration, or a produce drained
- * to the seal — and in how their grounding goals re-wake the record.
+ * to the seal.
  */
 final class Extension {
 
@@ -136,27 +140,36 @@ final class Extension {
 	 */
 	static Verdict discharge(List<Row> live, Array<Term<?>> walked,
 			UnaryOperator<Theory<TableConstraints>> retire) {
-		Unifiable<?> anchor = anchor(walked);
-		Goal body = live.stream()
-				.flatMap(row -> row.getCondition().pieces().toJavaStream()
-						.map(piece -> Residues.restate(row.getImage(), piece._1, anchor)
-								.and(valued(piece._2))))
-				.reduce(Goal::or)
-				.orElseGet(Goal::failure);
+		Goal body = alternatives(live, walked);
 		return Verdict.update((state, theory) ->
 				Update.applied(retire.apply(cast(theory))).withRun(body));
 	}
 
 	/**
-	 * One goal per (entry, conjunct): the row restated whole at the walked
-	 * anchor. A region only — restating twice imposes nothing new, so a
-	 * grounding branch may restate before the commit does.
+	 * The record grounded as the answer leaves: {@code retired} is the
+	 * theory without it. No live row fails the branch; an entailed row
+	 * leaves nothing to impose; otherwise the live disjuncts are the
+	 * alternatives, each taking its piece's value, as a commit's are.
 	 */
-	static Stream<Goal> branchRestates(List<Row> live, Array<Term<?>> walked) {
+	static Revision grounding(List<Row> live, Array<Term<?>> walked, Theory<TableConstraints> retired) {
+		if (live.isEmpty()) {
+			return Revision.fail();
+		}
+		Revision.Updated left = Revision.updated(Constraint.of(retired, TableConstraints.empty()));
+		return live.stream().anyMatch(row -> entailed(row, walked)) ?
+				left :
+				left.withSuspend(Suspension.of(Collections.emptyList(), ripe -> true, alternatives(live, walked)));
+	}
+
+	/** One branch per (entry, piece): the row restated whole at the walked anchor, its value taken. */
+	private static Goal alternatives(List<Row> live, Array<Term<?>> walked) {
 		Unifiable<?> anchor = anchor(walked);
 		return live.stream()
-				.flatMap(row -> row.getCondition().conjuncts().toJavaStream()
-						.map(conjunct -> Residues.restate(row.getImage(), conjunct, anchor)));
+				.flatMap(row -> row.getCondition().pieces().toJavaStream()
+						.map(piece -> Residues.restate(row.getImage(), piece._1, anchor)
+								.and(valued(piece._2))))
+				.reduce(Goal::or)
+				.orElseGet(Goal::failure);
 	}
 
 	private static Unifiable<?> anchor(Array<Term<?>> walked) {
