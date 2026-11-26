@@ -135,21 +135,29 @@ public final class TableConstraints extends LatticeFactor<Support, TableConstrai
 	private static List<Tuple2<Long, Supplier<Fiber<Revision>>>> liveRecords(
 			Theory<TableConstraints> theory, Knowledge s) {
 		return Stream.concat(
-						EMPTY.props(theory)
-								.filter(TablePropagator.class::isInstance)
-								.map(TablePropagator.class::cast)
-								.filter(record -> !walked(record.watchedTerms(), s).forAll(Term::isVal))
-								.map(record -> Tuple.<Long, Supplier<Fiber<Revision>>> of(
-										record.estimate(walked(record.watchedTerms(), s)),
-										() -> record.grounding(theory, s))),
-						EMPTY.parkingProps(theory)
-								.filter(TableParkingPropagator.class::isInstance)
-								.map(TableParkingPropagator.class::cast)
-								.filter(record -> !walked(record.watchedTerms(), s).forAll(Term::isVal))
-								.map(record -> Tuple.<Long, Supplier<Fiber<Revision>>> of(
-										record.estimate(walked(record.watchedTerms(), s), s),
-										() -> record.grounding(theory, s))))
+						liveOfTablePropagator(theory, s),
+						liveOfParkingTablePropagator(theory, s))
 				.collect(Collectors.toList());
+	}
+
+	private static Stream<Tuple2<Long, Supplier<Fiber<Revision>>>> liveOfParkingTablePropagator(Theory<TableConstraints> theory, Knowledge s) {
+		return EMPTY.parkingProps(theory)
+				.filter(TableParkingPropagator.class::isInstance)
+				.map(TableParkingPropagator.class::cast)
+				.filter(record -> !walked(record.watchedTerms(), s).forAll(Term::isVal))
+				.map(record -> Tuple.of(
+						record.estimate(walked(record.watchedTerms(), s), s),
+						() -> record.grounding(theory, s)));
+	}
+
+	private static Stream<Tuple2<Long, Supplier<Fiber<Revision>>>> liveOfTablePropagator(Theory<TableConstraints> theory, Knowledge s) {
+		return EMPTY.props(theory)
+				.filter(TablePropagator.class::isInstance)
+				.map(TablePropagator.class::cast)
+				.filter(record -> !walked(record.watchedTerms(), s).forAll(Term::isVal))
+				.map(record -> Tuple.of(
+						record.estimate(walked(record.watchedTerms(), s)),
+						() -> record.grounding(theory, s)));
 	}
 
 	private static Array<Term<?>> walked(Array<? extends Term<?>> watched, Knowledge s) {
@@ -249,11 +257,6 @@ public final class TableConstraints extends LatticeFactor<Support, TableConstrai
 	 * support has no reader, so the shadow's cost is the join width, not
 	 * every posted column.
 	 */
-	static Update narrow(Knowledge state, Theory<TableConstraints> theory,
-			Array<Term<?>> walked, List<Array<Object>> candidates) {
-		return narrow(state, theory, walked, candidates, column -> false);
-	}
-
 	@SuppressWarnings("unchecked")
 	private static Update narrow(Knowledge state, Theory<TableConstraints> theory,
 			Array<Term<?>> walked, List<Array<Object>> candidates,
