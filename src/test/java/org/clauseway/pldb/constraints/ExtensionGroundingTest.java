@@ -1,7 +1,7 @@
 package org.clauseway.pldb.constraints;
 
 // ABOUTME: How a posted record grounds as an answer leaves, read off its live rows:
-// ABOUTME: no row fails, an entailed row imposes nothing, other rows are the alternatives.
+// ABOUTME: no row fails the branch, any rows are the alternatives and the record is gone.
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.clauseway.logic.unification.terms.LVal.lval;
@@ -89,10 +89,10 @@ public class ExtensionGroundingTest {
 	}
 
 	@Test
-	public void anEntailedRowLeavesNothingToImpose() {
+	public void anEntailedRowIsOfferedLikeAnyOther() {
 		Array<Term<?>> walked = bothFree();
 
 		assertThat(read(grounding(walked, Stream.concat(stored(walked), Stream.of(holdsOfEverything())))))
-				.isEqualTo("retired with 0 run");
+				.isEqualTo("retired with 1 run");
 	}
 }

@@ -150,4 +150,19 @@ public class PostedGroundingReadsTest {
 
 		assertThat(answers).containsExactly("{(_.0, _.0)}", "{(_.0, _.1)} : ¬(_.0 ≡ {5})");
 	}
+
+	@Test(timeout = 5000)
+	public void columnsMadeEqualAfterThePostRetireTheRecordOnItsWake() {
+		// the row that holds of every equal pair is entailed once the columns are one variable,
+		// so the record leaves there and the other row is never offered
+		Unifiable<Integer> left = lvar();
+		Unifiable<Integer> right = lvar();
+
+		List<String> answers = Query.of(loose(left, right).and(left.unifies(right)))
+				.solve(lval(Tuple.of(left, right)))
+				.map(Object::toString)
+				.collect(Collectors.toList());
+
+		assertThat(answers).containsExactly("{(_.0, _.0)}");
+	}
 }

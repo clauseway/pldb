@@ -148,18 +148,17 @@ final class Extension {
 
 	/**
 	 * The record grounded as the answer leaves: {@code retired} is the
-	 * theory without it. No live row fails the branch; an entailed row
-	 * leaves nothing to impose; otherwise the live disjuncts are the
-	 * alternatives, each taking its piece's value, as a commit's are.
+	 * theory without it. No live row fails the branch; otherwise the
+	 * live disjuncts are the alternatives, each taking its piece's value,
+	 * as a commit's are. Entailment is not asked here: the wake retires a
+	 * record on an entailed row before an answer can leave.
 	 */
 	static Revision grounding(List<Row> live, Array<Term<?>> walked, Theory<TableConstraints> retired) {
 		if (live.isEmpty()) {
 			return Revision.fail();
 		}
-		Revision.Updated left = Revision.updated(Constraint.of(retired, TableConstraints.empty()));
-		return live.stream().anyMatch(row -> entailed(row, walked)) ?
-				left :
-				left.withSuspend(Suspension.of(Collections.emptyList(), ripe -> true, alternatives(live, walked)));
+		return Revision.updated(Constraint.of(retired, TableConstraints.empty()))
+				.withSuspend(Suspension.of(Collections.emptyList(), ripe -> true, alternatives(live, walked)));
 	}
 
 	/** One branch per (entry, piece): the row restated whole at the walked anchor, its value taken. */
