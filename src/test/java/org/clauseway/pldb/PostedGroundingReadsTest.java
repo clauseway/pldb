@@ -1,9 +1,10 @@
 package org.clauseway.pldb;
 
-// ABOUTME: Grounding a posted literal as the answer leaves reads its source once,
-// ABOUTME: whatever the number of rows: once at the post and once at the grounding.
+// ABOUTME: Grounding a posted record as the answer leaves: its source is read once
+// ABOUTME: whatever the number of rows, and a record grounds once whatever its rows bind.
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.clauseway.logic.nogoods.Exclusion.exclude;
 import static org.clauseway.logic.unification.terms.LVal.lval;
 import static org.clauseway.logic.unification.terms.LVar.lvar;
 
@@ -12,6 +13,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import org.clauseway.functional.tuples.Tuple;
 import org.clauseway.logic.goals.Goal;
 import org.clauseway.logic.solving.Answer;
 import org.clauseway.logic.solving.Call;
@@ -82,5 +84,70 @@ public class PostedGroundingReadsTest {
 		// the posts and the narrowing they trade read the same number of times whatever the size;
 		// after one literal grounds, the other is read once under each of its rows
 		assertThat(readsToJoin(40) - readsToJoin(10)).isEqualTo(30);
+	}
+
+	/** hop(from, to) :- leg(from, to) — the stored relation read through a rule. */
+	private static Goal hop(AnswerSource db, Unifiable<Integer> from, Unifiable<Integer> to) {
+		return Literal.relation(PostedGroundingReadsTest.class, "hop")
+				.arg("from", from)
+				.arg("to", to)
+				.solving(leg(db, from, to))
+				.posted();
+	}
+
+	@Test(timeout = 5000)
+	public void aLonePostedRuleReadsItsBodysSourceOnce() {
+		IntStream.of(10, 40).forEach(legs -> {
+			Unifiable<Integer> from = lvar();
+
+			assertThat(readsToAnswer(legs, db -> hop(db, from, lvar()), from, legs))
+					.as("%d legs", legs)
+					.isEqualTo(1);
+		});
+	}
+
+	/** wide(side, cargo) :- side = 1 ; side = 2 — every row leaves its second cell free. */
+	private static Goal wide(Unifiable<Integer> side, Unifiable<Integer> cargo) {
+		return Literal.relation(PostedGroundingReadsTest.class, "wide")
+				.arg("side", side)
+				.arg("cargo", cargo)
+				.solving(side.unifies(1).or(side.unifies(2)))
+				.posted();
+	}
+
+	@Test(timeout = 5000)
+	public void rowsThatLeaveACellFreeGiveOneAnswerEach() {
+		Unifiable<Integer> side = lvar();
+
+		List<String> answers = Query.of(wide(side, lvar())).solve(side)
+				.map(Object::toString)
+				.sorted()
+				.collect(Collectors.toList());
+
+		assertThat(answers).containsExactly("{1}", "{2}");
+	}
+
+	/** loose(left, right) :- left = right ; left != 5 — neither row holds a value in any cell. */
+	private static Goal loose(Unifiable<Integer> left, Unifiable<Integer> right) {
+		return Literal.relation(PostedGroundingReadsTest.class, "loose")
+				.arg("left", left)
+				.arg("right", right)
+				.solving(left.unifies(right).or(exclude(left.unifies(5))))
+				.posted();
+	}
+
+	@Test(timeout = 5000)
+	public void aRowThatBindsNothingStillGroundsItsRecord() {
+		// the second row only forbids a value: nothing binds, so nothing wakes the record,
+		// and it must not be left to ground again
+		Unifiable<Integer> left = lvar();
+		Unifiable<Integer> right = lvar();
+
+		List<String> answers = Query.of(loose(left, right)).solve(lval(Tuple.of(left, right)))
+				.map(Object::toString)
+				.sorted()
+				.collect(Collectors.toList());
+
+		assertThat(answers).containsExactly("{(_.0, _.0)}", "{(_.0, _.1)} : ¬(_.0 ≡ {5})");
 	}
 }
