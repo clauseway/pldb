@@ -126,11 +126,9 @@ Alternative derivations combine with `⊕`. Composition along a derivation uses 
 
 The cell accumulates values; fibers determine when the producer scope is finished. Completion is therefore not a special algorithm embedded in each table mode.
 
-Different modes provide different value algebras:
-
-- ordinary/TCLP tabling uses `Condition`;
-- bounded weighted tabling uses the selected bounded semiring;
-- closed weighted solving records structure and solves it after completion.
+There is one mode and one value algebra, `Condition`: its pieces are
+regions, and each piece carries the values of the measures the solve
+computes, every measure over a bounded semiring.
 
 ### 2.3 TCLP as `Condition` tabling
 

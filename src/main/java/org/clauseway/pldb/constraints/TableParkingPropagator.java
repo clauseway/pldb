@@ -12,10 +12,9 @@ import org.clauseway.functional.Nothing;
 import org.clauseway.functional.fibers.Fiber;
 import org.clauseway.functional.fibers.interpreter.Scope;
 import org.clauseway.functional.tuples.Tuple;
-import org.clauseway.logic.constraints.Propagation;
 import org.clauseway.logic.constraints.store.Constraint;
+import org.clauseway.logic.constraints.store.Revision;
 import org.clauseway.logic.constraints.store.Theory;
-import org.clauseway.logic.goals.Conjunction;
 import org.clauseway.logic.goals.Goal;
 import org.clauseway.logic.goals.Knowledge;
 import org.clauseway.logic.lattice.ParkingPropagator;
@@ -23,6 +22,7 @@ import org.clauseway.logic.lattice.Verdict;
 import org.clauseway.logic.solving.JoinMap;
 import org.clauseway.logic.solving.Condition;
 import org.clauseway.logic.solving.Call;
+import org.clauseway.logic.solving.Measures;
 import org.clauseway.logic.tabling.table.Table;
 import org.clauseway.logic.unification.MiniKanren;
 import org.clauseway.logic.unification.Substitutions;
@@ -87,7 +87,16 @@ final class TableParkingPropagator extends ParkingPropagator<TableConstraints> {
 	 */
 	static TableParkingPropagator rule(Relation rel, Goal rule, Array<Unifiable<?>> heads) {
 		return new TableParkingPropagator(rel, "tabled",
-				pkg -> GoalProducer.of(rel, rule, heads.toJavaList(), tableOf(pkg, rel)), heads);
+				pkg -> producing(pkg, rel, rule, heads), heads);
+	}
+
+	/** The rule's production starts where the asking solve's derivations start: its measures, each at one. */
+	private static AnswerProducer producing(Knowledge pkg, Relation rel, Goal rule, Array<Unifiable<?>> heads) {
+		Table table = tableOf(pkg, rel);
+		return pkg.getStores().get(Measures.class)
+				.map(Measures.class::cast)
+				.<AnswerProducer> map(running -> GoalProducer.of(rel, rule, heads.toJavaList(), table, running.one()))
+				.getOrElse(() -> GoalProducer.of(rel, rule, heads.toJavaList(), table));
 	}
 
 	private static Table tableOf(Knowledge pkg, Relation rel) {
@@ -130,28 +139,17 @@ final class TableParkingPropagator extends ParkingPropagator<TableConstraints> {
 	}
 
 	/**
-	 * The record's reify-time grounding: branch over the live disjuncts —
-	 * each branch restates its row whole, then RE-WAKES the record so the
-	 * verdict that follows discharges it (all-ground, entailed, or the lone
-	 * survivor's commit). The parking leg of enforce's row-wise discipline;
-	 * the re-wake matters because a branch whose row binds nothing (a wide
-	 * or conditional row) would otherwise leave the record parked at reify.
+	 * How the record grounds as the answer leaves: the extension is drained
+	 * once, the record leaves the theory, and its live disjuncts are the
+	 * alternatives. A row that binds nothing (a wide or conditional row)
+	 * still grounds the record, because the record is gone with it.
 	 */
-	Goal enumerate(Array<? extends Term<?>> watched) {
-		return st -> k -> {
-			Array<Term<?>> walked = watched.map(t -> (Term<?>) st.walk(t));
-			if (walked.forAll(w -> w.isVal())) {
-				return Goal.success().apply(st).apply(k);
-			}
-			return Extension.probe(st, rel, walked)
-					.flatMap(probe -> extension(probe, st))
-					.flatMap(extension ->
-							Extension.branchRestates(Extension.live(walked, extension, theory(st)), walked)
-									.map(branch -> (Goal) Conjunction.of(branch, Propagation.activate(this)))
-									.reduce(Goal::or)
-									.orElseGet(Goal::failure)
-									.apply(st).apply(k));
-		};
+	Fiber<Revision> grounding(Theory<TableConstraints> theory, Knowledge pkg) {
+		Array<Term<?>> walked = watchedTerms().map(t -> (Term<?>) pkg.walk(t));
+		return Extension.probe(pkg, rel, walked)
+				.flatMap(probe -> extension(probe, pkg))
+				.map(extension -> Extension.grounding(Extension.live(walked, extension, theory),
+						walked, theory.without(this)));
 	}
 
 	/**

@@ -7,20 +7,22 @@ import static org.clauseway.logic.unification.terms.LVal.lval;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.function.IntPredicate;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.clauseway.functional.fibers.Cont;
+import org.clauseway.functional.fibers.Fiber;
 import org.clauseway.logic.constraints.Posting;
 import org.clauseway.logic.constraints.Propagation;
 import org.clauseway.logic.constraints.store.Constraint;
+import org.clauseway.logic.constraints.store.Revision;
 import org.clauseway.logic.constraints.store.Theory;
 import org.clauseway.logic.goals.Goal;
 import org.clauseway.logic.goals.Knowledge;
 import org.clauseway.logic.goals.optimizer.Bounded;
 import org.clauseway.logic.lattice.LatticeFactor;
-import org.clauseway.logic.lattice.ParkingPropagator;
 import org.clauseway.logic.lattice.Propagator;
 import org.clauseway.logic.lattice.Update;
 import org.clauseway.logic.unification.Prefix;
@@ -125,47 +127,41 @@ public final class TableConstraints extends LatticeFactor<Support, TableConstrai
 	 * branching). Self-sufficient for lone and joined records alike.
 	 */
 	@Override
-	public <T> Goal enforce(Term<T> x) {
-		return groundRecords();
+	public <T> Fiber<Revision> enforce(Theory<TableConstraints> theory, Term<T> x, Knowledge state) {
+		return groundNarrowestFirst(x, liveRecords(theory, state));
 	}
 
-	/** Pick the narrowest live record, enumerate it, repeat against the new state. */
-	private static Goal groundRecords() {
-		return groundNarrowestFirst(TableConstraints::liveRecords);
+	/** Each record with a free column, priced at its bucket, with how it grounds. */
+	private static List<Tuple2<Long, Supplier<Fiber<Revision>>>> liveRecords(
+			Theory<TableConstraints> theory, Knowledge s) {
+		return Stream.concat(
+						liveOfTablePropagator(theory, s),
+						liveOfParkingTablePropagator(theory, s))
+				.collect(Collectors.toList());
 	}
 
-	/** Each live record priced at its bucket, its row enumerator as the goal. */
-	private static List<Tuple2<Long, Goal>> liveRecords(Knowledge s) {
-		Theory<TableConstraints> live = Constraint.in(s, TableConstraints.class)
-				.map(Constraint::getTheory)
-				.getOrNull();
-		if (live == null) {
-			return Collections.emptyList();
-		}
-		List<Tuple2<Long, Goal>> survivors = new ArrayList<>();
-		for (Propagator<TableConstraints> p : EMPTY.props(live).collect(Collectors.toList())) {
-			if (!(p instanceof TablePropagator)) {
-				continue;
-			}
-			Array<Term<?>> walked = p.watchedTerms().map(t -> (Term<?>) s.walk(t));
-			if (walked.forAll(w -> w.isVal())) {
-				continue;
-			}
-			survivors.add(Tuple.of(((TablePropagator) p).estimate(walked),
-					((TablePropagator) p).enumerate(p.watchedTerms())));
-		}
-		for (ParkingPropagator<TableConstraints> p : EMPTY.parkingProps(live).collect(Collectors.toList())) {
-			if (!(p instanceof TableParkingPropagator)) {
-				continue;
-			}
-			Array<Term<?>> walked = p.watchedTerms().map(t -> (Term<?>) s.walk(t));
-			if (walked.forAll(w -> w.isVal())) {
-				continue;
-			}
-			survivors.add(Tuple.of(((TableParkingPropagator) p).estimate(walked, s),
-					((TableParkingPropagator) p).enumerate(p.watchedTerms())));
-		}
-		return survivors;
+	private static Stream<Tuple2<Long, Supplier<Fiber<Revision>>>> liveOfParkingTablePropagator(Theory<TableConstraints> theory, Knowledge s) {
+		return EMPTY.parkingProps(theory)
+				.filter(TableParkingPropagator.class::isInstance)
+				.map(TableParkingPropagator.class::cast)
+				.filter(record -> !walked(record.watchedTerms(), s).forAll(Term::isVal))
+				.map(record -> Tuple.of(
+						record.estimate(walked(record.watchedTerms(), s), s),
+						() -> record.grounding(theory, s)));
+	}
+
+	private static Stream<Tuple2<Long, Supplier<Fiber<Revision>>>> liveOfTablePropagator(Theory<TableConstraints> theory, Knowledge s) {
+		return EMPTY.props(theory)
+				.filter(TablePropagator.class::isInstance)
+				.map(TablePropagator.class::cast)
+				.filter(record -> !walked(record.watchedTerms(), s).forAll(Term::isVal))
+				.map(record -> Tuple.of(
+						record.estimate(walked(record.watchedTerms(), s)),
+						() -> record.grounding(theory, s)));
+	}
+
+	private static Array<Term<?>> walked(Array<? extends Term<?>> watched, Knowledge s) {
+		return watched.map(t -> (Term<?>) s.walk(t));
 	}
 
 	private static Goal label(Term<?> x) {
@@ -261,11 +257,6 @@ public final class TableConstraints extends LatticeFactor<Support, TableConstrai
 	 * support has no reader, so the shadow's cost is the join width, not
 	 * every posted column.
 	 */
-	static Update narrow(Knowledge state, Theory<TableConstraints> theory,
-			Array<Term<?>> walked, List<Array<Object>> candidates) {
-		return narrow(state, theory, walked, candidates, column -> false);
-	}
-
 	@SuppressWarnings("unchecked")
 	private static Update narrow(Knowledge state, Theory<TableConstraints> theory,
 			Array<Term<?>> walked, List<Array<Object>> candidates,

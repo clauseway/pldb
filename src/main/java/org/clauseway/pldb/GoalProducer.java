@@ -16,6 +16,7 @@ import org.clauseway.functional.tuples.Tuple;
 import org.clauseway.logic.goals.Conjunction;
 import org.clauseway.logic.goals.Goal;
 import org.clauseway.logic.tabling.Tabling;
+import org.clauseway.logic.solving.Measures;
 import org.clauseway.logic.solving.Query;
 import org.clauseway.logic.solving.Residues;
 import org.clauseway.logic.solving.Call;
@@ -25,6 +26,7 @@ import org.clauseway.logic.unification.terms.Unifiable;
 import org.clauseway.logic.solving.Answer;
 import org.clauseway.pldb.relations.Relation;
 import org.clauseway.vavr.collection.Array;
+import org.clauseway.vavr.control.Option;
 
 /**
  * The produce face of a rule over an INJECTED table: the anchor is the
@@ -43,9 +45,15 @@ public final class GoalProducer implements AnswerProducer {
 	private final Goal rule;
 	private final Array<Unifiable<?>> heads;
 	private final Table table;
+	private final Option<Measures> start;
 
 	public static GoalProducer of(Relation rel, Goal rule, List<Unifiable<?>> heads, Table table) {
-		return new GoalProducer(rel, rule, Array.ofAll(heads), table);
+		return new GoalProducer(rel, rule, Array.ofAll(heads), table, Option.none());
+	}
+
+	/** A production inside a solve that computes measures: its derivations start at {@code start}. */
+	public static GoalProducer of(Relation rel, Goal rule, List<Unifiable<?>> heads, Table table, Measures start) {
+		return new GoalProducer(rel, rule, Array.ofAll(heads), table, Option.some(start));
 	}
 
 	@Override
@@ -54,13 +62,16 @@ public final class GoalProducer implements AnswerProducer {
 		Goal seeded = Conjunction.of(
 				Residues.restate(probe.getArguments(), probe.getResidues(), anchor),
 				Tabling.call(rel, Tuple.ofAll(heads.map(Unifiable::getObjectUnifiable).toJavaArray()), () -> rule));
-		return Query.of(seeded).tabled(table).run().apply(answerPkg ->
-				Answer.capture(rel, answerPkg, anchor).flatMap(emit::emit));
+		Query query = Query.of(seeded).tabled(table);
+		return start.map(query::slot)
+				.getOrElse(query)
+				.run()
+				.apply(answerPkg -> Answer.capture(rel, answerPkg, anchor).flatMap(emit::emit));
 	}
 
 	@Override
 	public long estimate(Call<Relation> probe) {
-		TableEntry<Object> sealed = table.findSealedSubsumer(
+		TableEntry sealed = table.findSealedSubsumer(
 				Call.of(rel, probe.getArguments(), probe.getResidues()));
 		return sealed != null ? sealed.getAnswerCount() : Long.MAX_VALUE;
 	}

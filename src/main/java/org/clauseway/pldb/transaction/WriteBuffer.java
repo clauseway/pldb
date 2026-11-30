@@ -131,7 +131,7 @@ class WriteBuffer implements AnswerSource {
 								.filter(base -> staged.stream()
 										.noneMatch(wide -> Answers.subsumes(wide, base))),
 						staged.stream())
-				.reduce(JoinMap.empty(Condition.RING),
+				.reduce(JoinMap.<Reified<?>, Condition> empty(),
 						(map, answer) -> map.append(answer.getReified(), answer.getCondition()).getOrElse(map),
 						Exceptions.throwingBiOp(UnsupportedOperationException::new));
 		return IntStream.range(0, folded.size())

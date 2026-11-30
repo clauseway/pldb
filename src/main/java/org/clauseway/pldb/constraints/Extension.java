@@ -5,6 +5,7 @@ package org.clauseway.pldb.constraints;
 
 import static org.clauseway.logic.unification.terms.LVal.lval;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
@@ -13,8 +14,12 @@ import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 import lombok.Value;
 import org.clauseway.functional.Exceptions;
+import org.clauseway.functional.fibers.Cont;
 import org.clauseway.functional.fibers.Fiber;
 import org.clauseway.functional.tuples.Tuple;
+import org.clauseway.logic.constraints.store.Constraint;
+import org.clauseway.logic.constraints.store.Revision;
+import org.clauseway.logic.constraints.store.Suspension;
 import org.clauseway.logic.constraints.store.Theory;
 import org.clauseway.logic.goals.Goal;
 import org.clauseway.logic.goals.Knowledge;
@@ -22,6 +27,7 @@ import org.clauseway.logic.lattice.Update;
 import org.clauseway.logic.lattice.Verdict;
 import org.clauseway.logic.solving.JoinMap;
 import org.clauseway.logic.solving.Condition;
+import org.clauseway.logic.solving.Measures;
 import org.clauseway.logic.solving.Residues;
 import org.clauseway.logic.solving.Call;
 import org.clauseway.logic.unification.terms.Reified;
@@ -38,7 +44,7 @@ import org.clauseway.vavr.collection.IndexedSeq;
  * the Condition ⊕ᵢ (t=rᵢ ⊗ Cᵢ), folded per row, filtered by unification
  * compatibility, and read off as the verdict ladder. The kinds differ only
  * in how the extension arrives — a sync enumeration, or a produce drained
- * to the seal — and in how their grounding goals re-wake the record.
+ * to the seal.
  */
 final class Extension {
 
@@ -72,7 +78,7 @@ final class Extension {
 	/** Answers ⊕-folded per row: duplicate derivations factor by distributivity. */
 	static JoinMap<Reified<?>, Condition> fold(Iterable<Answer<Relation>> answers) {
 		return StreamSupport.stream(answers.spliterator(), false)
-				.reduce(JoinMap.empty(Condition.RING),
+				.reduce(JoinMap.<Reified<?>, Condition> empty(),
 						(l, r) -> l.append(r.getReified(), r.getCondition()).getOrElse(l),
 						Exceptions.throwingBiOp(UnsupportedOperationException::new));
 	}
@@ -100,14 +106,15 @@ final class Extension {
 		if (live.stream().anyMatch(row -> entailed(row, walked))) {
 			return Verdict.subsumed();
 		}
-		if (walked.forAll(w -> w.isVal())) {
+		if (walked.forAll(Term::isVal)) {
 			return discharge(live, walked, retire);
 		}
 		if (live.size() == 1) {
 			Row only = live.get(0);
 			if (isUnconditional(only) && isGround(only)) {
+				// the bindings say all the record says, so it leaves with them
 				return Verdict.update((state, theory) ->
-						TableConstraints.collapse(state, cast(theory), walked,
+						TableConstraints.collapse(state, retire.apply(cast(theory)), walked,
 								Array.ofAll(only.getCells().map(Term::get))));
 			}
 			return discharge(live, walked, retire);
@@ -127,32 +134,60 @@ final class Extension {
 
 	/**
 	 * The committing verdict: the constraint dissolves into the ⊕ of its live
-	 * disjuncts, imposed — one branch per (entry, conjunct), each the same
-	 * restate delivery uses, spliced into the run lane after quiescence.
+	 * disjuncts, imposed — one branch per (entry, piece), each the same
+	 * restate delivery uses, spliced into the run lane after quiescence. The
+	 * piece's value is taken here and nowhere else: the commit happens once
+	 * per derivation, and a value taken twice would count twice.
 	 */
 	static Verdict discharge(List<Row> live, Array<Term<?>> walked,
 			UnaryOperator<Theory<TableConstraints>> retire) {
-		Goal body = branchRestates(live, walked)
-				.reduce(Goal::or)
-				.orElseGet(Goal::failure);
+		Goal body = alternatives(live, walked);
 		return Verdict.update((state, theory) ->
 				Update.applied(retire.apply(cast(theory))).withRun(body));
 	}
 
-	/** One goal per (entry, conjunct): the row restated whole at the walked anchor. */
-	static Stream<Goal> branchRestates(List<Row> live, Array<Term<?>> walked) {
-		Unifiable<?> anchor = lval(Tuple.ofAll(walked.map(Term::getObjectTerm).toJavaArray()));
-		return live.stream()
-				.flatMap(row -> row.getCondition().conjuncts().toJavaStream()
-						.map(conjunct -> Residues.restate(row.getImage(), conjunct, anchor)));
+	/**
+	 * The record grounded as the answer leaves: {@code retired} is the
+	 * theory without it. No live row fails the branch; otherwise the
+	 * live disjuncts are the alternatives, each taking its piece's value,
+	 * as a commit's are. Entailment is not asked here: the wake retires a
+	 * record on an entailed row before an answer can leave.
+	 */
+	static Revision grounding(List<Row> live, Array<Term<?>> walked, Theory<TableConstraints> retired) {
+		if (live.isEmpty()) {
+			return Revision.fail();
+		}
+		return Revision.updated(Constraint.of(retired, TableConstraints.empty()))
+				.withSuspend(Suspension.of(Collections.emptyList(), ripe -> true, alternatives(live, walked)));
 	}
 
+	/** One branch per (entry, piece): the row restated whole at the walked anchor, its value taken. */
+	private static Goal alternatives(List<Row> live, Array<Term<?>> walked) {
+		Unifiable<?> anchor = anchor(walked);
+		return live.stream()
+				.flatMap(row -> row.getCondition().pieces().toJavaStream()
+						.map(piece -> Residues.restate(row.getImage(), piece._1, anchor)
+								.and(valued(piece._2))))
+				.reduce(Goal::or)
+				.orElseGet(Goal::failure);
+	}
+
+	private static Unifiable<?> anchor(Array<Term<?>> walked) {
+		return lval(Tuple.ofAll(walked.map(Term::getObjectTerm).toJavaArray()));
+	}
+
+	/** The piece's value multiplied into the derivation's running value. */
+	private static Goal valued(Measures value) {
+		return Goal.goal(pkg -> Cont.just(value.takenInto(pkg))).named("valued");
+	}
+
+	/** TRUE at the best value: the row imposes no region and changes no value. */
 	private static boolean isUnconditional(Row only) {
-		return Condition.ONE.equals(only.getCondition());
+		return only.getCondition().isOne();
 	}
 
 	private static boolean isGround(Row only) {
-		return only.getCells().forAll(cell -> cell.isVal());
+		return only.getCells().forAll(Term::isVal);
 	}
 
 	/**
