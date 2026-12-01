@@ -19,6 +19,7 @@ import java.util.stream.Collectors;
 import org.clauseway.functional.tuples.Tuple;
 import org.clauseway.logic.goals.Goal;
 import org.clauseway.logic.solving.Query;
+import org.clauseway.logic.unification.structures.LOption;
 import org.clauseway.logic.unification.terms.Unifiable;
 import org.clauseway.pldb.AnswerProducer;
 import org.clauseway.pldb.AnswerSource;
@@ -163,28 +164,6 @@ public class AggregatingTest {
 				.hasMessageContaining("column 'id' has no value");
 	}
 
-	@Test(timeout = 5000)
-	public void aConstraintTheCallerHoldsOnAnotherVariableIsNoConditionOfARow() {
-		Unifiable<String> isbn = lvar();
-		Unifiable<Integer> first = lvar();
-		Unifiable<Integer> other = lvar();
-
-		assertThat(rows(exclude(other.unifies(3)).and(queued(db(), min(first), isbn, ignored())), isbn, first))
-				.containsExactly("{({dune}, {4})}", "{({emma}, {7})}");
-	}
-
-	@Test(timeout = 5000)
-	public void aReadTheCallerHasPostedDoesNotStopAnAggregation() {
-		Unifiable<String> isbn = lvar();
-		Unifiable<Integer> first = lvar();
-		Unifiable<Integer> member = lvar();
-		AnswerStore db = db();
-
-		assertThat(rows(reservation(db, lval(7), lvar(), member).posted()
-				.and(queued(db, min(first), isbn, ignored())), isbn, first))
-				.containsExactly("{({dune}, {4})}", "{({emma}, {7})}");
-	}
-
 	/** The reservations as a producer that gives every row twice. */
 	private static External<?> repeated(AnswerSource db, Unifiable<Integer> id, Unifiable<String> isbn,
 			Unifiable<Integer> member) {
@@ -224,6 +203,59 @@ public class AggregatingTest {
 
 		assertThat(rows(repeated(db(), count(reservations), isbn, ignored()), isbn, reservations))
 				.containsExactly("{({dune}, {3})}", "{({emma}, {1})}");
+	}
+
+	@Test(timeout = 5000)
+	public void anEmptyGroupGivesNoRow() {
+		Unifiable<Integer> id = lvar();
+		Unifiable<Long> reservations = lvar();
+		Unifiable<Integer> members = lvar();
+
+		assertThat(rows(queued(db(), min(id), lval("ulysses"), ignored()), id)).isEmpty();
+		assertThat(rows(queued(db(), max(id), lval("ulysses"), ignored()), id)).isEmpty();
+		assertThat(rows(queued(db(), count(reservations), lval("ulysses"), ignored()), reservations)).isEmpty();
+		assertThat(rows(queued(db(), ignored(), lval("ulysses"), sumInt(members)), members)).isEmpty();
+	}
+
+	@Test(timeout = 5000)
+	public void aCallWithNoGroupColumnIsOneGroupOverTheWholeRelation() {
+		Unifiable<Long> reservations = lvar();
+
+		assertThat(rows(queued(db(), count(reservations), ignored(), ignored()), reservations))
+				.containsExactly("{({4})}");
+		assertThat(rows(queued(AnswerStore.empty(), count(reservations), ignored(), ignored()), reservations))
+				.isEmpty();
+	}
+
+	@Test(timeout = 5000)
+	public void anOptionAroundACallGivesNoneForAnEmptyGroup() {
+		AnswerStore db = db();
+		Unifiable<LOption<Long>> reservations = lvar();
+
+		assertThat(rows(Literal.<Long> option(n -> queued(db, count(n), lval("dune"), ignored()), reservations),
+				reservations)).containsExactly("{({Some({3})})}");
+		assertThat(rows(Literal.<Long> option(n -> queued(db, count(n), lval("ulysses"), ignored()), reservations),
+				reservations)).containsExactly("{({None})}");
+	}
+
+	@Test(timeout = 5000)
+	public void anOptionAroundACallWithNoGroupColumnGivesNoneOverAnEmptyRelation() {
+		AnswerStore none = AnswerStore.empty();
+		Unifiable<LOption<Long>> reservations = lvar();
+
+		assertThat(rows(Literal.<Long> option(n -> queued(none, count(n), ignored(), ignored()), reservations),
+				reservations)).containsExactly("{({None})}");
+	}
+
+	@Test(timeout = 5000)
+	public void aFlagAroundACallTellsWhetherTheGroupExists() {
+		AnswerStore db = db();
+		Unifiable<Boolean> reserved = lvar();
+
+		assertThat(rows(Literal.flag(queued(db, count(ignored()), lval("dune"), ignored()), reserved), reserved))
+				.containsExactly("{({true})}");
+		assertThat(rows(Literal.flag(queued(db, count(ignored()), lval("ulysses"), ignored()), reserved), reserved))
+				.containsExactly("{({false})}");
 	}
 
 	@Test

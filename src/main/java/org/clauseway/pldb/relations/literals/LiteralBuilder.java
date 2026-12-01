@@ -158,11 +158,15 @@ public interface LiteralBuilder {
 		private final List<Optional<Aggregating<?, ?>>> aggregated = new ArrayList<>();
 
 		private void claim(Unifiable<?> value) {
-			ignored.add(Projection.claimed(value));
-			aggregated.add(Optional.of(value)
+			Optional<Aggregating<?, ?>> marker = Optional.of(value)
 					.filter(Aggregating.class::isInstance)
-					.<Aggregating<?, ?>> map(marker -> (Aggregating<?, ?>) marker)
-					.filter(Aggregating::claim));
+					.<Aggregating<?, ?>> map(Aggregating.class::cast)
+					.filter(Aggregating::claim);
+			// an aggregation whose result is ignored() is a column nobody reads: the call
+			// asks whether the group has a row, which is what an ignored() column asks
+			boolean unread = marker.map(Aggregating::getResult).map(Projection::claimed).orElse(false);
+			ignored.add(unread || Projection.claimed(value));
+			aggregated.add(marker.filter(read -> !unread));
 		}
 
 		private boolean aggregate() {
