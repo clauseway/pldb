@@ -5,9 +5,13 @@ package org.clauseway.pldb.relations.literals;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.clauseway.logic.nogoods.Exclusion.exclude;
 import static org.clauseway.logic.unification.terms.LVal.lval;
 import static org.clauseway.logic.unification.terms.LVar.lvar;
+import static org.clauseway.pldb.relations.Aggregating.count;
+import static org.clauseway.pldb.relations.Aggregating.max;
 import static org.clauseway.pldb.relations.Aggregating.min;
+import static org.clauseway.pldb.relations.Aggregating.sumInt;
 import static org.clauseway.pldb.relations.Ignored.ignored;
 
 import java.util.List;
@@ -16,6 +20,7 @@ import org.clauseway.functional.tuples.Tuple;
 import org.clauseway.logic.goals.Goal;
 import org.clauseway.logic.solving.Query;
 import org.clauseway.logic.unification.terms.Unifiable;
+import org.clauseway.pldb.AnswerProducer;
 import org.clauseway.pldb.AnswerSource;
 import org.clauseway.pldb.inmemory.AnswerStore;
 import org.junit.Test;
@@ -81,6 +86,144 @@ public class AggregatingTest {
 
 		assertThat(rows(reservation(db(), min(first), isbn, ignored()), isbn, first))
 				.containsExactly("{({dune}, {4})}", "{({emma}, {7})}");
+	}
+
+	@Test(timeout = 5000)
+	public void twoAggregationsOfOneColumnAnswerFromSeparateTables() {
+		Unifiable<String> isbn = lvar();
+		Unifiable<Integer> first = lvar();
+		Unifiable<Integer> last = lvar();
+
+		assertThat(rows(queued(db(), min(first), isbn, ignored()).and(queued(db(), max(last), isbn, ignored())),
+				isbn, first, last))
+				.containsExactly("{({dune}, {4}, {12})}", "{({emma}, {7}, {7})}");
+	}
+
+	/** A reservation that holds only while a variable of the rule's body is no id of a "dune" reservation. */
+	private static Literal<?> waived(AnswerSource db, Unifiable<Integer> id, Unifiable<String> isbn,
+			Unifiable<Integer> member) {
+		Unifiable<Integer> waiver = lvar();
+		return Literal.relation(AggregatingTest.class, "waived")
+				.arg("id", id)
+				.arg("isbn", isbn)
+				.arg("member", member)
+				.solving(reservation(db, id, isbn, member).and(exclude(reservation(db, waiver, lval("dune"), lvar()))));
+	}
+
+	/** A reservation whose id the rule's body leaves free. */
+	private static Literal<?> unnumbered(AnswerSource db, Unifiable<Integer> id, Unifiable<String> isbn,
+			Unifiable<Integer> member) {
+		return Literal.relation(AggregatingTest.class, "unnumbered")
+				.arg("id", id)
+				.arg("isbn", isbn)
+				.arg("member", member)
+				.solving(reservation(db, lvar(), isbn, member));
+	}
+
+	/** A reservation whose id the rule's body only keeps away from a value. */
+	private static Literal<?> anyButThree(AnswerSource db, Unifiable<Integer> id, Unifiable<String> isbn,
+			Unifiable<Integer> member) {
+		return Literal.relation(AggregatingTest.class, "anyButThree")
+				.arg("id", id)
+				.arg("isbn", isbn)
+				.arg("member", member)
+				.solving(reservation(db, lvar(), isbn, member).and(exclude(id.unifies(3))));
+	}
+
+	@Test(timeout = 5000)
+	public void aRowThatHoldsUnderAConditionRefuses() {
+		Unifiable<String> isbn = lvar();
+		Unifiable<Integer> first = lvar();
+
+		assertThatThrownBy(() -> rows(waived(db(), min(first), isbn, ignored()), isbn, first))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("waived")
+				.hasMessageContaining("holds only under a condition");
+	}
+
+	@Test(timeout = 5000)
+	public void aRowWithAFreeColumnRefuses() {
+		Unifiable<String> isbn = lvar();
+		Unifiable<Integer> first = lvar();
+
+		assertThatThrownBy(() -> rows(unnumbered(db(), min(first), isbn, ignored()), isbn, first))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("unnumbered")
+				.hasMessageContaining("column 'id' has no value");
+	}
+
+	@Test(timeout = 5000)
+	public void aRowWithAColumnThatIsOnlyConstrainedRefuses() {
+		Unifiable<String> isbn = lvar();
+		Unifiable<Integer> first = lvar();
+
+		assertThatThrownBy(() -> rows(anyButThree(db(), min(first), isbn, ignored()), isbn, first))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("anyButThree")
+				.hasMessageContaining("column 'id' has no value");
+	}
+
+	@Test(timeout = 5000)
+	public void aConstraintTheCallerHoldsOnAnotherVariableIsNoConditionOfARow() {
+		Unifiable<String> isbn = lvar();
+		Unifiable<Integer> first = lvar();
+		Unifiable<Integer> other = lvar();
+
+		assertThat(rows(exclude(other.unifies(3)).and(queued(db(), min(first), isbn, ignored())), isbn, first))
+				.containsExactly("{({dune}, {4})}", "{({emma}, {7})}");
+	}
+
+	@Test(timeout = 5000)
+	public void aReadTheCallerHasPostedDoesNotStopAnAggregation() {
+		Unifiable<String> isbn = lvar();
+		Unifiable<Integer> first = lvar();
+		Unifiable<Integer> member = lvar();
+		AnswerStore db = db();
+
+		assertThat(rows(reservation(db, lval(7), lvar(), member).posted()
+				.and(queued(db, min(first), isbn, ignored())), isbn, first))
+				.containsExactly("{({dune}, {4})}", "{({emma}, {7})}");
+	}
+
+	/** The reservations as a producer that gives every row twice. */
+	private static External<?> repeated(AnswerSource db, Unifiable<Integer> id, Unifiable<String> isbn,
+			Unifiable<Integer> member) {
+		AnswerProducer once = AnswerProducer.of(db);
+		AnswerProducer twice = (probe, emit) -> once.produce(probe, emit)
+				.flatMap(given -> once.produce(probe, emit));
+		return Literal.relation(AggregatingTest.class, "reservation")
+				.arg("id", id).indexed()
+				.arg("isbn", isbn)
+				.arg("member", member)
+				.produced(twice);
+	}
+
+	@Test(timeout = 5000)
+	public void aCountCountsTheRowsOfTheGroup() {
+		Unifiable<String> isbn = lvar();
+		Unifiable<Long> reservations = lvar();
+
+		assertThat(rows(queued(db(), count(reservations), isbn, ignored()), isbn, reservations))
+				.containsExactly("{({dune}, {3})}", "{({emma}, {1})}");
+	}
+
+	@Test(timeout = 5000)
+	public void rowsThatDifferOnlyInAnIgnoredColumnAreTwoValues() {
+		// member 1 reserved "dune" twice: the ids keep the two rows apart, so 1 + 2 + 1
+		Unifiable<String> isbn = lvar();
+		Unifiable<Integer> members = lvar();
+
+		assertThat(rows(queued(db(), ignored(), isbn, sumInt(members)), isbn, members))
+				.containsExactly("{({dune}, {4})}", "{({emma}, {3})}");
+	}
+
+	@Test(timeout = 5000)
+	public void aRowAProducerGivesTwiceIsOneRow() {
+		Unifiable<String> isbn = lvar();
+		Unifiable<Long> reservations = lvar();
+
+		assertThat(rows(repeated(db(), count(reservations), isbn, ignored()), isbn, reservations))
+				.containsExactly("{({dune}, {3})}", "{({emma}, {1})}");
 	}
 
 	@Test

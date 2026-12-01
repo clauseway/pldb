@@ -221,10 +221,10 @@ public interface LiteralBuilder {
 		 * aggregating literal with any aggregation marker, which handles the
 		 * ignored() columns of the same call itself.
 		 */
-		private <F extends Literal<S> & Producing, L> L marked(F full, Function<F, L> plain,
-				BiFunction<Projection.Kept, F, L> projecting, Function<Grouping<F>, L> aggregating) {
+		private <F extends Literal<S>, L> L marked(F full, Function<F, L> plain,
+				BiFunction<Projection.Kept, F, L> projecting, Function<Grouping, L> aggregating) {
 			if (markers.aggregate()) {
-				return aggregating.apply(new Grouping<>(namespace, full, markers.ignored, markers.aggregated));
+				return aggregating.apply(new Grouping(namespace, full, markers.ignored, markers.aggregated));
 			}
 			return kept().map(kept -> projecting.apply(kept, full)).orElseGet(() -> plain.apply(full));
 		}

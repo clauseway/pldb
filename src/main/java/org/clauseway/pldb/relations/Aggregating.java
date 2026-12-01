@@ -37,4 +37,16 @@ public final class Aggregating<T, R> extends MagicVar<T> {
 	public static <T extends Comparable<? super T>> Unifiable<T> min(Unifiable<T> result) {
 		return aggregating(Aggregations.min(), result);
 	}
+
+	public static <T extends Comparable<? super T>> Unifiable<T> max(Unifiable<T> result) {
+		return aggregating(Aggregations.max(), result);
+	}
+
+	public static <T> Unifiable<T> count(Unifiable<Long> result) {
+		return aggregating(Aggregations.count(), result);
+	}
+
+	public static Unifiable<Integer> sumInt(Unifiable<Integer> result) {
+		return aggregating(Aggregations.sumInt(), result);
+	}
 }
