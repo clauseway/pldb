@@ -7,6 +7,7 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.clauseway.logic.constraints.Posting;
 import org.clauseway.logic.goals.Goal;
+import org.clauseway.logic.goals.Knowledge;
 import org.clauseway.logic.solving.Call;
 import org.clauseway.logic.unification.terms.Unifiable;
 import org.clauseway.pldb.relations.Relation;
@@ -18,7 +19,7 @@ import org.clauseway.vavr.collection.Array;
 
 @Getter
 @RequiredArgsConstructor
-final class ProducerLiteral<S extends Schema<?>> implements External<S> {
+final class ProducerLiteral<S extends Schema<?>> implements External<S>, Producing {
 	private final Relation relation;
 	private final Array<Unifiable<?>> args;
 	private final S row;
@@ -28,6 +29,11 @@ final class ProducerLiteral<S extends Schema<?>> implements External<S> {
 	public Goal read() {
 		return Lookup.of(this, (probe, anchor) -> st -> k -> producer.produce(probe,
 				answer -> Lookup.deliver(answer, anchor).apply(st).apply(k)));
+	}
+
+	@Override
+	public AnswerProducer producer(Knowledge pkg) {
+		return producer;
 	}
 
 	@Override

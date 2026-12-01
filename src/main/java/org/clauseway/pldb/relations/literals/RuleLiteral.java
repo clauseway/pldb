@@ -16,6 +16,7 @@ import org.clauseway.logic.unification.terms.Unifiable;
 import org.clauseway.pldb.relations.Relation;
 import org.clauseway.pldb.relations.Schema;
 
+import org.clauseway.pldb.AnswerProducer;
 import org.clauseway.pldb.GoalProducer;
 import org.clauseway.pldb.constraints.TableConstraints;
 import org.clauseway.vavr.collection.Array;
@@ -27,7 +28,7 @@ import org.clauseway.vavr.collection.Array;
  */
 @Getter
 @RequiredArgsConstructor
-class RuleLiteral<S extends Schema<?>> implements Literal<S> {
+class RuleLiteral<S extends Schema<?>> implements Literal<S>, Producing {
 	private final Relation relation;
 	private final Array<Unifiable<?>> args;
 	private final S row;
@@ -36,6 +37,11 @@ class RuleLiteral<S extends Schema<?>> implements Literal<S> {
 	@Override
 	public Goal read() {
 		return Tabling.call(relation, Tuple.ofAll(args.map(Unifiable::getObjectUnifiable).toJavaArray()), () -> body);
+	}
+
+	@Override
+	public AnswerProducer producer(Knowledge pkg) {
+		return GoalProducer.within(pkg, relation, body, args.toJavaList());
 	}
 
 	@Override

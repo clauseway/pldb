@@ -7,10 +7,13 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.BiFunction;
+import java.util.function.Function;
 import org.clauseway.logic.goals.Goal;
 import org.clauseway.logic.unification.terms.Unifiable;
 import org.clauseway.pldb.AnswerProducer;
 import org.clauseway.pldb.AnswerSource;
+import org.clauseway.pldb.relations.Aggregating;
 import org.clauseway.pldb.relations.Property;
 import org.clauseway.pldb.relations.Relation;
 import org.clauseway.pldb.relations.RelationN;
@@ -83,11 +86,11 @@ public interface LiteralBuilder {
 
 		@Override
 		public <T extends Schema<?>> Backend<T> schema(T row) {
-			List<Boolean> projectedHere = new ArrayList<>();
+			Markers markers = new Markers();
 			for (Unifiable<?> key : row.keys()) {
-				projectedHere.add(Projection.claimed(key));
+				markers.claim(key);
 			}
-			return new Builder<>(namespace, name, row, projectedHere);
+			return new Builder<>(namespace, name, row, markers);
 		}
 
 		@Override
@@ -100,20 +103,20 @@ public interface LiteralBuilder {
 	final class Inline implements Columns {
 		private final String namespace;
 		private final String name;
-		private final List<Boolean> projectedHere = new ArrayList<>();
+		private final Markers markers = new Markers();
 		private Schema.Columns row;
 
 		private Inline(String namespace, String name, String column, Unifiable<?> value) {
 			this.namespace = namespace;
 			this.name = name;
 			this.row = Schema.builder().arg(column, value);
-			projectedHere.add(Projection.claimed(value));
+			markers.claim(value);
 		}
 
 		@Override
 		public Columns arg(String column, Unifiable<?> value) {
 			row = row.arg(column, value);
-			projectedHere.add(Projection.claimed(value));
+			markers.claim(value);
 			return this;
 		}
 
@@ -145,7 +148,25 @@ public interface LiteralBuilder {
 		}
 
 		private Builder<Schema.Anonymous> built() {
-			return new Builder<>(namespace, name, row.build(), projectedHere);
+			return new Builder<>(namespace, name, row.build(), markers);
+		}
+	}
+
+	/** The markers a head claimed, column by column: the first head a marker appears in owns it. */
+	final class Markers {
+		private final List<Boolean> ignored = new ArrayList<>();
+		private final List<Optional<Aggregating<?, ?>>> aggregated = new ArrayList<>();
+
+		private void claim(Unifiable<?> value) {
+			ignored.add(Projection.claimed(value));
+			aggregated.add(Optional.of(value)
+					.filter(Aggregating.class::isInstance)
+					.<Aggregating<?, ?>> map(marker -> (Aggregating<?, ?>) marker)
+					.filter(Aggregating::claim));
+		}
+
+		private boolean aggregate() {
+			return aggregated.stream().anyMatch(Optional::isPresent);
 		}
 	}
 
@@ -156,13 +177,13 @@ public interface LiteralBuilder {
 		private final S schema;
 		private final List<Property<?>> columns = new ArrayList<>();
 		private final List<Unifiable<?>> values = new ArrayList<>();
-		private final List<Boolean> projectedHere;
+		private final Markers markers;
 
-		private Builder(String namespace, String name, S schema, List<Boolean> projectedHere) {
+		private Builder(String namespace, String name, S schema, Markers markers) {
 			this.namespace = namespace;
 			this.name = name;
 			this.schema = schema;
-			this.projectedHere = projectedHere;
+			this.markers = markers;
 			Iterator<? extends Unifiable<?>> keys = schema.keys().iterator();
 			for (Property<?> column : schema.columns()) {
 				columns.add(column);
@@ -172,20 +193,40 @@ public interface LiteralBuilder {
 
 		@Override
 		public External<S> from(AnswerSource source) {
-			SourceLiteral<S> full = new SourceLiteral<>(relation(), Array.ofAll(values), schema, source);
-			return kept().<External<S>> map(kept -> new ProjectedExternal<>(kept.rel, kept.args, schema, full)).orElse(full);
+			return marked(new SourceLiteral<>(relation(), Array.ofAll(values), schema, source),
+					full -> full,
+					(kept, full) -> new ProjectedExternal<>(kept.rel, kept.args, schema, full),
+					grouping -> new AggregatedExternal<>(grouping.relation(), grouping.args(), schema, grouping));
 		}
 
 		@Override
 		public External<S> produced(AnswerProducer producer) {
-			ProducerLiteral<S> full = new ProducerLiteral<>(relation(), Array.ofAll(values), schema, producer);
-			return kept().<External<S>> map(kept -> new ProjectedExternal<>(kept.rel, kept.args, schema, full)).orElse(full);
+			return marked(new ProducerLiteral<>(relation(), Array.ofAll(values), schema, producer),
+					full -> full,
+					(kept, full) -> new ProjectedExternal<>(kept.rel, kept.args, schema, full),
+					grouping -> new AggregatedExternal<>(grouping.relation(), grouping.args(), schema, grouping));
 		}
 
 		@Override
 		public Literal<S> solving(Goal body) {
-			RuleLiteral<S> full = new RuleLiteral<>(relation(), Array.ofAll(values), schema, body);
-			return kept().<Literal<S>> map(kept -> new RuleLiteral<>(kept.rel, kept.args, schema, full)).orElse(full);
+			return marked(new RuleLiteral<>(relation(), Array.ofAll(values), schema, body),
+					full -> full,
+					(kept, full) -> new RuleLiteral<>(kept.rel, kept.args, schema, full),
+					grouping -> new RuleLiteral<>(grouping.relation(), grouping.args(), schema, grouping));
+		}
+
+		/**
+		 * What the call is, by the markers its head claimed: the full literal
+		 * with none; the projecting literal with ignored() alone; the
+		 * aggregating literal with any aggregation marker, which handles the
+		 * ignored() columns of the same call itself.
+		 */
+		private <F extends Literal<S> & Producing, L> L marked(F full, Function<F, L> plain,
+				BiFunction<Projection.Kept, F, L> projecting, Function<Grouping<F>, L> aggregating) {
+			if (markers.aggregate()) {
+				return aggregating.apply(new Grouping<>(namespace, full, markers.ignored, markers.aggregated));
+			}
+			return kept().map(kept -> projecting.apply(kept, full)).orElseGet(() -> plain.apply(full));
 		}
 
 		private Relation relation() {
@@ -194,7 +235,7 @@ public interface LiteralBuilder {
 
 		/** The head without the projected columns, if any member carries a marker. */
 		private Optional<Projection.Kept> kept() {
-			return Projection.kept(namespace, name, columns, values, projectedHere);
+			return Projection.kept(namespace, name, columns, values, markers.ignored);
 		}
 	}
 }

@@ -5,12 +5,8 @@ package org.clauseway.pldb.constraints;
 
 import static org.clauseway.logic.unification.terms.LVal.lval;
 
-import java.util.Queue;
-import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Function;
-import org.clauseway.functional.Nothing;
 import org.clauseway.functional.fibers.Fiber;
-import org.clauseway.functional.fibers.interpreter.Scope;
 import org.clauseway.functional.tuples.Tuple;
 import org.clauseway.logic.constraints.store.Constraint;
 import org.clauseway.logic.constraints.store.Revision;
@@ -22,8 +18,6 @@ import org.clauseway.logic.lattice.Verdict;
 import org.clauseway.logic.solving.JoinMap;
 import org.clauseway.logic.solving.Condition;
 import org.clauseway.logic.solving.Call;
-import org.clauseway.logic.solving.Measures;
-import org.clauseway.logic.tabling.table.Table;
 import org.clauseway.logic.unification.MiniKanren;
 import org.clauseway.logic.unification.Substitutions;
 import org.clauseway.logic.unification.terms.Reified;
@@ -31,7 +25,6 @@ import org.clauseway.logic.unification.terms.Term;
 import org.clauseway.logic.unification.terms.Unifiable;
 import org.clauseway.pldb.AnswerProducer;
 import org.clauseway.pldb.GoalProducer;
-import org.clauseway.logic.solving.Answer;
 import org.clauseway.pldb.relations.Relation;
 import org.clauseway.vavr.collection.Array;
 
@@ -87,23 +80,7 @@ final class TableParkingPropagator extends ParkingPropagator<TableConstraints> {
 	 */
 	static TableParkingPropagator rule(Relation rel, Goal rule, Array<Unifiable<?>> heads) {
 		return new TableParkingPropagator(rel, "tabled",
-				pkg -> producing(pkg, rel, rule, heads), heads);
-	}
-
-	/** The rule's production starts where the asking solve's derivations start: its measures, each at one. */
-	private static AnswerProducer producing(Knowledge pkg, Relation rel, Goal rule, Array<Unifiable<?>> heads) {
-		Table table = tableOf(pkg, rel);
-		return pkg.getStores().get(Measures.class)
-				.map(Measures.class::cast)
-				.<AnswerProducer> map(running -> GoalProducer.of(rel, rule, heads.toJavaList(), table, running.one()))
-				.getOrElse(() -> GoalProducer.of(rel, rule, heads.toJavaList(), table));
-	}
-
-	private static Table tableOf(Knowledge pkg, Relation rel) {
-		return pkg.getStores().get(Table.class)
-				.map(Table.class::cast)
-				.getOrElseThrow(() -> new IllegalStateException(
-						"posted rule '" + rel.getName() + "' outside a solve: no table in the package"));
+				pkg -> GoalProducer.within(pkg, rel, rule, heads.toJavaList()), heads);
 	}
 
 	@Override
@@ -120,22 +97,9 @@ final class TableParkingPropagator extends ParkingPropagator<TableConstraints> {
 		return Constraint.in(pkg, TableConstraints.class).get().getTheory();
 	}
 
-	/**
-	 * Produce drained TO THE SEAL, folded per row by ⊕ — the extension view.
-	 * The claimed sub-scope catches forked deliveries: produce's own fiber
-	 * can complete while flat-forked deliveries still run, so the seal of
-	 * the claiming scope, not produce's return, is what makes the drain
-	 * complete.
-	 */
+	/** Produce drained to the seal, folded per row by ⊕ — the extension view. */
 	private Fiber<JoinMap<Reified<?>, Condition>> extension(Call<Relation> probe, Knowledge pkg) {
-		Scope sub = Scope.scope("TableParkingPropagatorProduction");
-		Queue<Answer<Relation>> delivered = new ConcurrentLinkedQueue<>();
-		return Fiber.claim(sub, producer.apply(pkg).produce(probe, answer -> {
-					delivered.add(answer);
-					return Fiber.done(Nothing.nothing());
-				}))
-				.flatMap(explored -> Fiber.sealed(sub))
-				.map(sealed -> Extension.fold(delivered));
+		return producer.apply(pkg).drained("TableParkingPropagatorProduction", probe).map(Extension::fold);
 	}
 
 	/**
