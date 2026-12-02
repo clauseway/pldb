@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
-import java.util.stream.StreamSupport;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.clauseway.logic.unification.terms.Unifiable;
@@ -39,13 +38,6 @@ final class GeneratedHead {
 	final Array<Unifiable<?>> args;
 	/** Whether a column of the call is aggregated: the generated rule then waits for the full relation. */
 	final boolean aggregated;
-
-	/** One column of a generated head with the argument the call holds there. */
-	@RequiredArgsConstructor
-	static final class Member {
-		final Property<?> column;
-		final Unifiable<?> argument;
-	}
 
 	/** The role of each column of the full relation, in the order of its columns. */
 	final List<Role> roles;
@@ -80,37 +72,35 @@ final class GeneratedHead {
 				return Optional.empty();
 			}
 			List<Property<?>> columns = schema.columns();
-			List<Unifiable<?>> values = StreamSupport.stream(schema.keys().spliterator(), false)
-					.collect(Collectors.toList());
 			IntStream.range(0, columns.size())
 					.filter(position -> columns.get(position).isGround())
-					.filter(position -> !member(position, columns, values).isPresent())
+					.filter(position -> !roles.get(position).headArgument().isPresent())
 					.mapToObj(position -> columns.get(position).getName())
 					.findFirst()
 					.ifPresent(column -> {
 						throw new IllegalStateException("relation '" + name + "': column '" + column
 								+ "' is ground — an input cannot be projected away");
 					});
-			List<Member> members = IntStream.range(0, columns.size())
-					.mapToObj(position -> member(position, columns, values))
+			Property<?>[] headColumns = IntStream.range(0, columns.size())
+					.mapToObj(position -> roles.get(position).headColumn(columns.get(position)))
 					.filter(Optional::isPresent)
 					.map(Optional::get)
-					.collect(Collectors.toList());
+					.toArray(Property<?>[]::new);
 			String names = IntStream.range(0, columns.size())
 					.mapToObj(position -> roles.get(position).named(columns.get(position)))
 					.filter(Optional::isPresent)
 					.map(Optional::get)
 					.collect(Collectors.joining(","));
+			List<Unifiable<?>> headArguments = roles.stream()
+					.map(Role::headArgument)
+					.filter(Optional::isPresent)
+					.map(Optional::get)
+					.collect(Collectors.toList());
 			return Optional.of(new GeneratedHead(
-					RelationN.of(namespace, name + "[" + names + "]",
-							members.stream().map(member -> member.column).toArray(Property<?>[]::new)),
-					Array.ofAll(members.stream().<Unifiable<?>> map(member -> member.argument).collect(Collectors.toList())),
+					RelationN.of(namespace, name + "[" + names + "]", headColumns),
+					Array.ofAll(headArguments),
 					roles.stream().anyMatch(role -> role.aggregation().isPresent()),
 					roles));
-		}
-
-		private Optional<Member> member(int position, List<Property<?>> columns, List<Unifiable<?>> values) {
-			return roles.get(position).member(columns.get(position), values.get(position));
 		}
 	}
 }

@@ -10,7 +10,6 @@ import org.clauseway.logic.unification.structures.LOption;
 import org.clauseway.logic.unification.terms.Term;
 import org.clauseway.logic.unification.terms.Unifiable;
 import org.clauseway.pldb.relations.Aggregating;
-import org.clauseway.pldb.relations.Aggregation;
 import org.clauseway.pldb.relations.Ignored;
 import org.clauseway.pldb.relations.Property;
 
@@ -50,7 +49,7 @@ abstract class Role {
 			return unread ? new IgnoredColumn() : new AggregatedColumn(aggregating.get());
 		}
 		if (!asIgnored(value).map(Ignored::claim).orElse(false)) {
-			return new GroupColumn();
+			return new GroupColumn(value);
 		}
 		return value instanceof Ignored ? new IgnoredColumn() : new ValuedOnly();
 	}
@@ -72,8 +71,11 @@ abstract class Role {
 				.map(LOption::getValue);
 	}
 
-	/** What the column gives to the head of the generated relation, if it has a place there. */
-	abstract Optional<GeneratedHead.Member> member(Property<?> column, Unifiable<?> value);
+	/** The column's argument in the head of the generated relation, if the column has a place there. */
+	abstract Optional<Unifiable<?>> headArgument();
+
+	/** The column in the head of the generated relation, from the column of the full relation. */
+	abstract Optional<Property<?>> headColumn(Property<?> column);
 
 	/** How the column shows in the generated relation's name; empty when it leaves no trace there. */
 	abstract Optional<String> named(Property<?> column);
@@ -87,11 +89,19 @@ abstract class Role {
 		return Optional.empty();
 	}
 
-	/** A column that holds a variable or a value. */
+	/** A column that holds a variable or a value: it stays in the head as it is. */
+	@RequiredArgsConstructor
 	private static final class GroupColumn extends Role {
+		private final Unifiable<?> value;
+
 		@Override
-		Optional<GeneratedHead.Member> member(Property<?> column, Unifiable<?> value) {
-			return Optional.of(new GeneratedHead.Member(column, value));
+		Optional<Unifiable<?>> headArgument() {
+			return Optional.of(value);
+		}
+
+		@Override
+		Optional<Property<?>> headColumn(Property<?> column) {
+			return Optional.of(column);
 		}
 
 		@Override
@@ -108,7 +118,12 @@ abstract class Role {
 	/** A column that holds {@code ignored()}. */
 	private static final class IgnoredColumn extends Role {
 		@Override
-		Optional<GeneratedHead.Member> member(Property<?> column, Unifiable<?> value) {
+		Optional<Unifiable<?>> headArgument() {
+			return Optional.empty();
+		}
+
+		@Override
+		Optional<Property<?>> headColumn(Property<?> column) {
 			return Optional.empty();
 		}
 
@@ -125,7 +140,12 @@ abstract class Role {
 	 */
 	private static final class ValuedOnly extends Role {
 		@Override
-		Optional<GeneratedHead.Member> member(Property<?> column, Unifiable<?> value) {
+		Optional<Unifiable<?>> headArgument() {
+			return Optional.empty();
+		}
+
+		@Override
+		Optional<Property<?>> headColumn(Property<?> column) {
 			return Optional.empty();
 		}
 
@@ -136,20 +156,23 @@ abstract class Role {
 	}
 
 	/**
-	 * A column that holds an aggregation marker. The result's column is named by the aggregation
-	 * and the column it reads, as in queued[min(id),isbn], and is in the aggregation's namespace:
-	 * a minimum and a maximum over one column, or two authors' aggregations of one name, are two
-	 * relations with a table each.
+	 * A column that holds an aggregation marker: the result takes its place in the head. The
+	 * result's column is named by the aggregation and the column it reads, as in
+	 * queued[min(id),isbn], and is in the aggregation's namespace: a minimum and a maximum over one
+	 * column, or two authors' aggregations of one name, are two relations with a table each.
 	 */
 	@RequiredArgsConstructor
 	private static final class AggregatedColumn extends Role {
 		private final Aggregating<?, ?> marker;
 
 		@Override
-		Optional<GeneratedHead.Member> member(Property<?> column, Unifiable<?> value) {
-			Aggregation<?, ?> aggregation = marker.getAggregation();
-			return Optional.of(new GeneratedHead.Member(
-					Property.of(aggregation.namespace(), resultName(column)), marker.getResult()));
+		Optional<Unifiable<?>> headArgument() {
+			return Optional.of(marker.getResult());
+		}
+
+		@Override
+		Optional<Property<?>> headColumn(Property<?> column) {
+			return Optional.of(Property.of(marker.getAggregation().namespace(), resultName(column)));
 		}
 
 		@Override
