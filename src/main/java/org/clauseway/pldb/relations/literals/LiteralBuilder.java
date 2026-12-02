@@ -6,7 +6,6 @@ package org.clauseway.pldb.relations.literals;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Optional;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
@@ -82,10 +81,10 @@ public interface LiteralBuilder {
 
 		@Override
 		public <T extends Schema<?>> Backend<T> schema(T row) {
-			List<Role> roles = new ArrayList<>();
+			GeneratedHead.Builder head = GeneratedHead.builder(namespace, name);
 			Iterator<? extends Unifiable<?>> keys = row.keys().iterator();
-			row.columns().forEach(column -> roles.add(Role.claimed(name, column.getName(), keys.next())));
-			return new Builder<>(namespace, name, row, roles);
+			row.columns().forEach(column -> head.claim(column.getName(), keys.next()));
+			return new Builder<>(namespace, name, row, head);
 		}
 
 		@Override
@@ -98,20 +97,20 @@ public interface LiteralBuilder {
 	final class Inline implements Columns {
 		private final String namespace;
 		private final String name;
-		private final List<Role> roles = new ArrayList<>();
+		private final GeneratedHead.Builder head;
 		private Schema.Columns row;
 
 		private Inline(String namespace, String name, String column, Unifiable<?> value) {
 			this.namespace = namespace;
 			this.name = name;
+			this.head = GeneratedHead.builder(namespace, name).claim(column, value);
 			this.row = Schema.builder().arg(column, value);
-			roles.add(Role.claimed(name, column, value));
 		}
 
 		@Override
 		public Columns arg(String column, Unifiable<?> value) {
 			row = row.arg(column, value);
-			roles.add(Role.claimed(name, column, value));
+			head.claim(column, value);
 			return this;
 		}
 
@@ -143,7 +142,7 @@ public interface LiteralBuilder {
 		}
 
 		private Builder<Schema.Anonymous> built() {
-			return new Builder<>(namespace, name, row.build(), roles);
+			return new Builder<>(namespace, name, row.build(), head);
 		}
 	}
 
@@ -154,14 +153,13 @@ public interface LiteralBuilder {
 		private final S schema;
 		private final List<Property<?>> columns = new ArrayList<>();
 		private final List<Unifiable<?>> values = new ArrayList<>();
-		/** The role of each column of the head, in the order of the columns. */
-		private final List<Role> roles;
+		private final GeneratedHead.Builder head;
 
-		private Builder(String namespace, String name, S schema, List<Role> roles) {
+		private Builder(String namespace, String name, S schema, GeneratedHead.Builder head) {
 			this.namespace = namespace;
 			this.name = name;
 			this.schema = schema;
-			this.roles = roles;
+			this.head = head;
 			Iterator<? extends Unifiable<?>> keys = schema.keys().iterator();
 			for (Property<?> column : schema.columns()) {
 				columns.add(column);
@@ -203,10 +201,10 @@ public interface LiteralBuilder {
 				Function<F, L> plain,
 				BiFunction<GeneratedHead, F, L> projecting,
 				BiFunction<GeneratedHead, Grouping, L> aggregating) {
-			return GeneratedHead.of(namespace, name, columns, values, roles)
-					.map(head -> head.aggregated
-							? aggregating.apply(head, new Grouping(full, roles, head))
-							: projecting.apply(head, full))
+			return head.build(columns, values)
+					.map(generated -> generated.aggregated
+							? aggregating.apply(generated, new Grouping(full, generated))
+							: projecting.apply(generated, full))
 					.orElseGet(() -> plain.apply(full));
 		}
 

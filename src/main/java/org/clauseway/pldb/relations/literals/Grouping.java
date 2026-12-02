@@ -48,8 +48,9 @@ final class Grouping implements Goal {
 	private final List<Integer> groupByPositions;
 	private final List<HeadValue> headValues;
 
-	/** One role per column of the aggregated relation, in the order of its columns, and the head they leave. */
-	Grouping(Literal<?> aggregated, List<Role> roles, GeneratedHead head) {
+	/** The aggregated literal and the head its call generates, which holds the role of each of its columns. */
+	Grouping(Literal<?> aggregated, GeneratedHead head) {
+		List<Role> roles = head.roles;
 		this.aggregated = aggregated;
 		this.head = head;
 		this.groupByPositions = IntStream.range(0, roles.size())
