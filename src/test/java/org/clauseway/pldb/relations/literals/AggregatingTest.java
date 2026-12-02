@@ -16,11 +16,11 @@ import static org.clauseway.pldb.relations.Aggregating.count;
 import static org.clauseway.pldb.relations.Aggregating.max;
 import static org.clauseway.pldb.relations.Aggregating.mean;
 import static org.clauseway.pldb.relations.Aggregating.min;
-import static org.clauseway.pldb.relations.Aggregating.sumDouble;
-import static org.clauseway.pldb.relations.Aggregating.sumInt;
-import static org.clauseway.pldb.relations.Aggregating.sumLong;
+import static org.clauseway.pldb.relations.Aggregating.sum;
 import static org.clauseway.pldb.relations.Ignored.ignored;
 
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -209,7 +209,7 @@ public class AggregatingTest {
 		Unifiable<String> isbn = lvar();
 		Unifiable<Integer> members = lvar();
 
-		assertThat(rows(queued(db(), ignored(), isbn, sumInt(members)), isbn, members))
+		assertThat(rows(queued(db(), ignored(), isbn, sum(members)), isbn, members))
 				.containsExactly("{({dune}, {4})}", "{({emma}, {3})}");
 	}
 
@@ -231,7 +231,7 @@ public class AggregatingTest {
 		assertThat(rows(queued(db(), min(id), lval("ulysses"), ignored()), id)).isEmpty();
 		assertThat(rows(queued(db(), max(id), lval("ulysses"), ignored()), id)).isEmpty();
 		assertThat(rows(queued(db(), count(reservations), lval("ulysses"), ignored()), reservations)).isEmpty();
-		assertThat(rows(queued(db(), ignored(), lval("ulysses"), sumInt(members)), members)).isEmpty();
+		assertThat(rows(queued(db(), ignored(), lval("ulysses"), sum(members)), members)).isEmpty();
 	}
 
 	@Test(timeout = 5000)
@@ -381,7 +381,7 @@ public class AggregatingTest {
 		Unifiable<Integer> members = lvar();
 
 		// the smallest id and the sum of the members are not taken from one row
-		assertThat(rows(queued(db(), min(first), isbn, sumInt(members)), isbn, first, members))
+		assertThat(rows(queued(db(), min(first), isbn, sum(members)), isbn, first, members))
 				.containsExactly("{({dune}, {4}, {4})}", "{({emma}, {7}, {3})}");
 	}
 
@@ -420,8 +420,8 @@ public class AggregatingTest {
 		Unifiable<Double> rates = lvar();
 		Unifiable<Double> average = lvar();
 
-		assertThat(rows(fee(fees, ignored(), sumLong(cents), ignored()), cents)).containsExactly("{({600})}");
-		assertThat(rows(fee(fees, ignored(), ignored(), sumDouble(rates)), rates)).containsExactly("{({4.5})}");
+		assertThat(rows(fee(fees, ignored(), sum(cents), ignored()), cents)).containsExactly("{({600})}");
+		assertThat(rows(fee(fees, ignored(), ignored(), sum(rates)), rates)).containsExactly("{({4.5})}");
 		assertThat(rows(fee(fees, ignored(), ignored(), mean(average)), average)).containsExactly("{({1.5})}");
 		assertThat(rows(fee(AnswerStore.empty(), ignored(), ignored(), mean(average)), average)).isEmpty();
 	}
@@ -515,7 +515,7 @@ public class AggregatingTest {
 		assertThat(costs(COST.factor(3L).and(fare(count(ports))), ports)).containsExactly("2 at 3");
 	}
 
-	/** One relation whose amount column the caller types: the same stored column read as an int or as a long. */
+	/** One relation whose amount column the caller types. */
 	private static <N> External<?> amount(AnswerSource db, Unifiable<Integer> id, Unifiable<N> value) {
 		return Literal.relation(AggregatingTest.class, "amount")
 				.arg("id", id)
@@ -523,17 +523,39 @@ public class AggregatingTest {
 				.from(db);
 	}
 
-	@Test
-	public void sumsOfTwoTypesOverOneColumnAreTwoRelations() {
-		// a table is kept per relation: with one relation for both, the sum asked second would be
-		// read from the table of the first, whatever type its caller gave the column
-		Relation ints = amount(AnswerStore.empty(), ignored(), sumInt(lvar())).getRelation();
-		Relation longs = amount(AnswerStore.empty(), ignored(), sumLong(lvar())).getRelation();
-		Relation doubles = amount(AnswerStore.empty(), ignored(), sumDouble(lvar())).getRelation();
+	private static <N extends Number> List<Object> sums(Unifiable<N> first, Unifiable<N> second) {
+		AnswerStore db = AnswerStore.empty().asserting(
+				amount(null, lval(1), first),
+				amount(null, lval(2), second));
+		Unifiable<N> total = lvar();
+		return Query.of(amount(db, ignored(), sum(total))).solve(total)
+				.<Object> map(solution -> solution.get())
+				.collect(Collectors.toList());
+	}
 
-		assertThat(ints).isNotEqualTo(longs);
-		assertThat(ints).isNotEqualTo(doubles);
-		assertThat(longs).isNotEqualTo(doubles);
+	@Test(timeout = 5000)
+	public void aSumHasTheTypeOfTheValuesItAdds() {
+		assertThat(sums(lval(250), lval(350))).containsExactly(600);
+		assertThat(sums(lval(250L), lval(350L))).containsExactly(600L);
+		assertThat(sums(lval(0.5), lval(1.25))).containsExactly(1.75);
+		// a decimal comes in the engine's one form for a value, without the zeros at its end
+		assertThat(sums(lval(new BigDecimal("0.10")), lval(new BigDecimal("0.20"))))
+				.containsExactly(new BigDecimal("0.3"));
+		assertThat(sums(lval(BigInteger.TEN), lval(BigInteger.ONE))).containsExactly(BigInteger.valueOf(11));
+	}
+
+	@Test(timeout = 5000)
+	public void aSumThatLeavesItsTypeRefuses() {
+		assertThatThrownBy(() -> sums(lval(Integer.MAX_VALUE), lval(1)))
+				.isInstanceOf(ArithmeticException.class);
+	}
+
+	@Test(timeout = 5000)
+	public void aSumOverATypeItCannotAddRefusesByTheType() {
+		assertThatThrownBy(() -> sums(lval((short) 1), lval((short) 2)))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("sum")
+				.hasMessageContaining("java.lang.Short");
 	}
 
 	@Test

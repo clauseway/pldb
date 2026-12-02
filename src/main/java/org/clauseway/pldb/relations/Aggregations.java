@@ -3,12 +3,18 @@ package org.clauseway.pldb.relations;
 // ABOUTME: The aggregations a call can ask for by name, and the door for one of the caller's own
 // ABOUTME: over any type a column holds.
 
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.BinaryOperator;
 import java.util.stream.Collector;
 import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
+import org.clauseway.logic.finitedomain.capabilities.Arithmetic;
 
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class Aggregations {
@@ -30,19 +36,36 @@ public final class Aggregations {
 		return shipped("count", Collectors.counting());
 	}
 
-	/** The sum of the group's values. */
-	public static Aggregation<Integer, Integer> sumInt() {
-		return shipped("sumInt", Collectors.summingInt(Integer::intValue));
+	/**
+	 * The sum of the group's values, in the type of the values: one sum
+	 * for every number a column holds, as a database has one. The addition
+	 * is exact, so a sum that leaves its type refuses.
+	 */
+	public static <T extends Number> Aggregation<T, T> sum() {
+		return shipped("sum", Collectors.collectingAndThen(Collectors.reducing(Aggregations::<T> added), Optional::get));
 	}
 
-	/** The sum of the group's values. */
-	public static Aggregation<Long, Long> sumLong() {
-		return shipped("sumLong", Collectors.summingLong(Long::longValue));
+	@SuppressWarnings("unchecked")
+	private static <T extends Number> T added(T sum, T value) {
+		return (T) Optional.ofNullable(ADDITIONS.get(value.getClass()))
+				.orElseThrow(() -> new IllegalStateException("sum over " + value.getClass().getName()
+						+ ": a sum adds Integer, Long, Double, BigInteger or BigDecimal"))
+				.apply(sum, value);
 	}
 
-	/** The sum of the group's values. */
-	public static Aggregation<Double, Double> sumDouble() {
-		return shipped("sumDouble", Collectors.summingDouble(Double::doubleValue));
+	/** The additions a sum knows, by the type of the values it adds. */
+	private static final Map<Class<?>, BinaryOperator<Object>> ADDITIONS = new HashMap<>();
+
+	static {
+		addition(Integer.class, Arithmetic.INTS::plus);
+		addition(Long.class, Arithmetic.LONGS::plus);
+		addition(BigInteger.class, Arithmetic.BIG_INTEGERS::plus);
+		addition(BigDecimal.class, Arithmetic.BIG_DECIMALS::plus);
+		addition(Double.class, Double::sum);
+	}
+
+	private static <N> void addition(Class<N> type, BinaryOperator<N> plus) {
+		ADDITIONS.put(type, (sum, value) -> plus.apply(type.cast(sum), type.cast(value)));
 	}
 
 	/** The arithmetic mean of the group's values. */
