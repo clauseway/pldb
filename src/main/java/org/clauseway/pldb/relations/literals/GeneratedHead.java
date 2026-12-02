@@ -8,12 +8,15 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.StreamSupport;
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.clauseway.logic.unification.terms.Unifiable;
 import org.clauseway.pldb.relations.Ignored;
 import org.clauseway.pldb.relations.Property;
 import org.clauseway.pldb.relations.Relation;
 import org.clauseway.pldb.relations.RelationN;
+import org.clauseway.pldb.relations.Schema;
 import org.clauseway.vavr.collection.Array;
 
 /**
@@ -59,7 +62,9 @@ final class GeneratedHead {
 	 */
 	@RequiredArgsConstructor
 	static final class Builder {
+		@Getter
 		private final String namespace;
+		@Getter
 		private final String name;
 		private final List<Role> roles = new ArrayList<>();
 
@@ -70,10 +75,13 @@ final class GeneratedHead {
 		}
 
 		/** The head the roles leave; empty when every column is a group column and the full literal is the literal. */
-		Optional<GeneratedHead> build(List<Property<?>> columns, List<Unifiable<?>> values) {
+		<S extends Schema<?>> Optional<GeneratedHead> build(S schema) {
 			if (roles.stream().allMatch(Role::isGroup)) {
 				return Optional.empty();
 			}
+			List<Property<?>> columns = schema.columns();
+			List<Unifiable<?>> values = StreamSupport.stream(schema.keys().spliterator(), false)
+					.collect(Collectors.toList());
 			IntStream.range(0, columns.size())
 					.filter(position -> columns.get(position).isGround())
 					.filter(position -> !member(position, columns, values).isPresent())

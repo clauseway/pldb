@@ -36,7 +36,7 @@ public interface LiteralBuilder {
 
 	/** The relation named, its row not yet given. */
 	static LiteralBuilder of(String namespace, String name) {
-		return new Named(namespace, name);
+		return new Named(GeneratedHead.builder(namespace, name));
 	}
 
 	/** An anonymous row on its literal: another column, a flag on the last one named, or the backend. */
@@ -76,34 +76,28 @@ public interface LiteralBuilder {
 	 */
 	@RequiredArgsConstructor
 	final class Named implements LiteralBuilder {
-		private final String namespace;
-		private final String name;
+		private final GeneratedHead.Builder head;
 
 		@Override
 		public <T extends Schema<?>> Backend<T> schema(T row) {
-			GeneratedHead.Builder head = GeneratedHead.builder(namespace, name);
 			Iterator<? extends Unifiable<?>> keys = row.keys().iterator();
 			row.columns().forEach(column -> head.claim(column.getName(), keys.next()));
-			return new Builder<>(namespace, name, row, head);
+			return new Builder<>(head, row);
 		}
 
 		@Override
 		public Columns arg(String column, Unifiable<?> value) {
-			return new Inline(namespace, name, column, value);
+			return new Inline(head, column, value);
 		}
 	}
 
 	/** An anonymous row accumulating on its literal; the terminal builds the row and hands it on. */
 	final class Inline implements Columns {
-		private final String namespace;
-		private final String name;
 		private final GeneratedHead.Builder head;
 		private Schema.Columns row;
 
-		private Inline(String namespace, String name, String column, Unifiable<?> value) {
-			this.namespace = namespace;
-			this.name = name;
-			this.head = GeneratedHead.builder(namespace, name).claim(column, value);
+		private Inline(GeneratedHead.Builder head, String column, Unifiable<?> value) {
+			this.head = head.claim(column, value);
 			this.row = Schema.builder().arg(column, value);
 		}
 
@@ -142,34 +136,23 @@ public interface LiteralBuilder {
 		}
 
 		private Builder<Schema.Anonymous> built() {
-			return new Builder<>(namespace, name, row.build(), head);
+			return new Builder<>(head, row.build());
 		}
 	}
 
 	/** A row in hand, its markers claimed: the columns over the keys, awaiting the backend. */
 	final class Builder<S extends Schema<?>> implements Backend<S> {
-		private final String namespace;
-		private final String name;
 		private final S schema;
-		private final List<Property<?>> columns = new ArrayList<>();
-		private final List<Unifiable<?>> values = new ArrayList<>();
 		private final GeneratedHead.Builder head;
 
-		private Builder(String namespace, String name, S schema, GeneratedHead.Builder head) {
-			this.namespace = namespace;
-			this.name = name;
-			this.schema = schema;
+		private Builder(GeneratedHead.Builder head, S schema) {
 			this.head = head;
-			Iterator<? extends Unifiable<?>> keys = schema.keys().iterator();
-			for (Property<?> column : schema.columns()) {
-				columns.add(column);
-				values.add(keys.next());
-			}
+			this.schema = schema;
 		}
 
 		@Override
 		public External<S> from(AnswerSource source) {
-			return marked(new SourceLiteral<>(relation(), Array.ofAll(values), schema, source),
+			return marked(new SourceLiteral<>(relation(), Array.ofAll(schema.keys()), schema, source),
 					full -> full,
 					(head, full) -> new ProjectedExternal<>(head.relation, head.args, schema, full),
 					(head, grouping) -> new AggregatedExternal<>(head.relation, head.args, schema, grouping));
@@ -177,7 +160,7 @@ public interface LiteralBuilder {
 
 		@Override
 		public External<S> produced(AnswerProducer producer) {
-			return marked(new ProducerLiteral<>(relation(), Array.ofAll(values), schema, producer),
+			return marked(new ProducerLiteral<>(relation(), Array.ofAll(schema.keys()), schema, producer),
 					full -> full,
 					(head, full) -> new ProjectedExternal<>(head.relation, head.args, schema, full),
 					(head, grouping) -> new AggregatedExternal<>(head.relation, head.args, schema, grouping));
@@ -185,7 +168,7 @@ public interface LiteralBuilder {
 
 		@Override
 		public Literal<S> solving(Goal body) {
-			return marked(new RuleLiteral<>(relation(), Array.ofAll(values), schema, body),
+			return marked(new RuleLiteral<>(relation(), Array.ofAll(schema.keys()), schema, body),
 					full -> full,
 					(head, full) -> new RuleLiteral<>(head.relation, head.args, schema, full),
 					(head, grouping) -> new RuleLiteral<>(head.relation, head.args, schema, grouping));
@@ -201,7 +184,7 @@ public interface LiteralBuilder {
 				Function<F, L> plain,
 				BiFunction<GeneratedHead, F, L> projecting,
 				BiFunction<GeneratedHead, Grouping, L> aggregating) {
-			return head.build(columns, values)
+			return head.build(schema)
 					.map(generated -> generated.aggregated
 							? aggregating.apply(generated, new Grouping(full, generated))
 							: projecting.apply(generated, full))
@@ -209,7 +192,7 @@ public interface LiteralBuilder {
 		}
 
 		private Relation relation() {
-			return RelationN.of(namespace, name, columns.toArray(new Property<?>[0]));
+			return RelationN.of(head.getNamespace(), head.getName(), schema.columns().toArray(new Property<?>[0]));
 		}
 	}
 }
