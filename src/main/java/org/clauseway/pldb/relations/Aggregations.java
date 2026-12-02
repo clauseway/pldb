@@ -15,29 +15,37 @@ public final class Aggregations {
 
 	/** The smallest value of the group, by the values' own order. */
 	public static <T extends Comparable<? super T>> Aggregation<T, T> min() {
-		return of("min", Collectors.collectingAndThen(
+		return shipped("min", Collectors.collectingAndThen(
 				Collectors.minBy(Comparator.<T> naturalOrder()), Optional::get));
 	}
 
 	/** The largest value of the group, by the values' own order. */
 	public static <T extends Comparable<? super T>> Aggregation<T, T> max() {
-		return of("max", Collectors.collectingAndThen(
+		return shipped("max", Collectors.collectingAndThen(
 				Collectors.maxBy(Comparator.<T> naturalOrder()), Optional::get));
 	}
 
 	/** The number of rows in the group. */
 	public static <T> Aggregation<T, Long> count() {
-		return of("count", Collectors.counting());
+		return shipped("count", Collectors.counting());
 	}
 
 	/** The sum of the group's values. */
 	public static Aggregation<Integer, Integer> sumInt() {
-		return of("sum", Collectors.summingInt(Integer::intValue));
+		return shipped("sum", Collectors.summingInt(Integer::intValue));
 	}
 
-	/** An aggregation of the caller's own, told apart from every other by its name. */
-	public static <T, R> Aggregation<T, R> of(String name, Collector<T, ?, R> collector) {
+	/**
+	 * An aggregation of the caller's own. The class is its namespace, as a
+	 * relation's is: two authors' aggregations of one name stay two.
+	 */
+	public static <T, R> Aggregation<T, R> of(Class<?> namespace, String name, Collector<T, ?, R> collector) {
 		return new Aggregation<T, R>() {
+			@Override
+			public String namespace() {
+				return namespace.getName();
+			}
+
 			@Override
 			public String name() {
 				return name;
@@ -48,5 +56,9 @@ public final class Aggregations {
 				return collector;
 			}
 		};
+	}
+
+	private static <T, R> Aggregation<T, R> shipped(String name, Collector<T, ?, R> collector) {
+		return of(Aggregations.class, name, collector);
 	}
 }

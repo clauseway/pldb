@@ -314,7 +314,7 @@ public class AggregatingTest {
 	public void aCallForOneGroupIsAnsweredFromTheTableOfAllGroups() {
 		Recording source = new Recording(db());
 		AtomicInteger aggregated = new AtomicInteger();
-		Aggregation<Integer, Long> counted = Aggregations.of("counted", Collectors.collectingAndThen(
+		Aggregation<Integer, Long> counted = Aggregations.of(AggregatingTest.class, "counted", Collectors.collectingAndThen(
 				Collectors.<Integer> counting(), reservations -> {
 					aggregated.incrementAndGet();
 					return reservations;
@@ -349,6 +349,22 @@ public class AggregatingTest {
 				.hasMessageContaining("blocked at unsealed")
 				.hasMessageContaining("tally[count(x)]")
 				.hasMessageContaining("aggregation over tally");
+	}
+
+	@Test(timeout = 5000)
+	public void twoAggregationsWithOneNameFromTwoNamespacesKeepTheirOwnResults() {
+		Aggregation<Integer, Integer> plain = Aggregations.of(AggregatingTest.class, "total",
+				Collectors.summingInt(member -> member));
+		Aggregation<Integer, Integer> tenfold = Aggregations.of(Recording.class, "total",
+				Collectors.summingInt(member -> 10 * member));
+		AnswerStore db = db();
+		Unifiable<String> isbn = lvar();
+		Unifiable<Integer> ones = lvar();
+		Unifiable<Integer> tens = lvar();
+
+		assertThat(rows(queued(db, ignored(), isbn, aggregating(plain, ones))
+				.and(queued(db, ignored(), isbn, aggregating(tenfold, tens))), isbn, ones, tens))
+				.containsExactly("{({dune}, {4}, {40})}", "{({emma}, {3}, {30})}");
 	}
 
 	@Test

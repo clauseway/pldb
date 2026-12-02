@@ -26,6 +26,7 @@ import org.clauseway.logic.unification.terms.Reified;
 import org.clauseway.logic.unification.terms.Term;
 import org.clauseway.logic.unification.terms.Unifiable;
 import org.clauseway.pldb.relations.Aggregating;
+import org.clauseway.pldb.relations.Aggregation;
 import org.clauseway.pldb.relations.Answers;
 import org.clauseway.pldb.relations.Property;
 import org.clauseway.pldb.relations.Relation;
@@ -196,9 +197,13 @@ final class Grouping implements Goal {
 			return marker.getResult();
 		}
 
-		/** The result's column in the generated relation, named by the aggregation and the column it reads. */
+		/**
+		 * The result's column in the generated relation: named by the aggregation and the column it
+		 * reads, in the aggregation's namespace.
+		 */
 		Property<R> resultColumn() {
-			return Property.of(marker.getAggregation().name() + "(" + column.getName() + ")");
+			Aggregation<T, R> aggregation = marker.getAggregation();
+			return Property.of(aggregation.namespace(), aggregation.name() + "(" + column.getName() + ")");
 		}
 	}
 }
