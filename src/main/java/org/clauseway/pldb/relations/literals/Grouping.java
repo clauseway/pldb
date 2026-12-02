@@ -10,7 +10,6 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -51,17 +50,17 @@ final class Grouping implements Goal {
 	private final List<Aggregated<?, ?>> aggregations;
 	private final Relation relation;
 
-	/** The markers arrive as the builder claimed them: one entry per column of the full relation. */
-	Grouping(String namespace, Literal<?> aggregated, List<Boolean> ignored, List<Optional<Aggregating<?, ?>>> markers) {
+	/** One role per column of the aggregated relation, in the order of its columns. */
+	Grouping(String namespace, Literal<?> aggregated, List<Role> roles) {
 		Property<?>[] columns = aggregated.getRelation().getProperties();
 		this.aggregated = aggregated;
 		this.groupByPositions = IntStream.range(0, columns.length)
-				.filter(position -> !ignored.get(position) && !markers.get(position).isPresent())
+				.filter(position -> roles.get(position).isGroup())
 				.boxed()
 				.collect(Collectors.toList());
 		this.aggregations = IntStream.range(0, columns.length)
-				.filter(position -> markers.get(position).isPresent())
-				.mapToObj(position -> Aggregated.of(position, columns[position], markers.get(position).get()))
+				.filter(position -> roles.get(position).aggregation().isPresent())
+				.mapToObj(position -> Aggregated.of(position, columns[position], roles.get(position).aggregation().get()))
 				.collect(Collectors.toList());
 		List<Property<?>> head = Stream.concat(
 						groupByPositions.stream().map(position -> columns[position]),

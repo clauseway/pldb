@@ -9,11 +9,12 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.BiFunction;
 import java.util.function.Function;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import org.clauseway.logic.goals.Goal;
 import org.clauseway.logic.unification.terms.Unifiable;
 import org.clauseway.pldb.AnswerProducer;
 import org.clauseway.pldb.AnswerSource;
-import org.clauseway.pldb.relations.Aggregating;
 import org.clauseway.pldb.relations.Property;
 import org.clauseway.pldb.relations.Relation;
 import org.clauseway.pldb.relations.RelationN;
@@ -75,21 +76,15 @@ public interface LiteralBuilder {
 	 * and the body sees the marker as the one join variable it delegates
 	 * to.
 	 */
+	@RequiredArgsConstructor
 	final class Named implements LiteralBuilder {
 		private final String namespace;
 		private final String name;
 
-		private Named(String namespace, String name) {
-			this.namespace = namespace;
-			this.name = name;
-		}
-
 		@Override
 		public <T extends Schema<?>> Backend<T> schema(T row) {
 			Markers markers = new Markers();
-			for (Unifiable<?> key : row.keys()) {
-				markers.claim(key);
-			}
+			row.keys().forEach(markers::claim);
 			return new Builder<>(namespace, name, row, markers);
 		}
 
@@ -152,25 +147,20 @@ public interface LiteralBuilder {
 		}
 	}
 
-	/** The markers a head claimed, column by column: the first head a marker appears in owns it. */
+	/** The role of each column of a head, in the order of the columns. */
 	final class Markers {
-		private final List<Boolean> ignored = new ArrayList<>();
-		private final List<Optional<Aggregating<?, ?>>> aggregated = new ArrayList<>();
+		private final List<Role> roles = new ArrayList<>();
 
 		private void claim(Unifiable<?> value) {
-			Optional<Aggregating<?, ?>> marker = Optional.of(value)
-					.filter(Aggregating.class::isInstance)
-					.<Aggregating<?, ?>> map(Aggregating.class::cast)
-					.filter(Aggregating::claim);
-			// an aggregation whose result is ignored() is a column nobody reads: the call
-			// asks whether the group has a row, which is what an ignored() column asks
-			boolean unread = marker.map(Aggregating::getResult).map(Projection::claimed).orElse(false);
-			ignored.add(unread || Projection.claimed(value));
-			aggregated.add(marker.filter(read -> !unread));
+			roles.add(Role.claimed(value));
 		}
 
-		private boolean aggregate() {
-			return aggregated.stream().anyMatch(Optional::isPresent);
+		private boolean isAggregate() {
+			return roles.stream().anyMatch(role -> role.aggregation().isPresent());
+		}
+
+		private List<Boolean> ignored() {
+			return roles.stream().map(Role::isIgnored).collect(Collectors.toList());
 		}
 	}
 
@@ -225,10 +215,12 @@ public interface LiteralBuilder {
 		 * aggregating literal with any aggregation marker, which handles the
 		 * ignored() columns of the same call itself.
 		 */
-		private <F extends Literal<S>, L> L marked(F full, Function<F, L> plain,
-				BiFunction<Projection.Kept, F, L> projecting, Function<Grouping, L> aggregating) {
-			if (markers.aggregate()) {
-				return aggregating.apply(new Grouping(namespace, full, markers.ignored, markers.aggregated));
+		private <F extends Literal<S>, L> L marked(F full,
+				Function<F, L> plain,
+				BiFunction<Projection.Kept, F, L> projecting,
+				Function<Grouping, L> aggregating) {
+			if (markers.isAggregate()) {
+				return aggregating.apply(new Grouping(namespace, full, markers.roles));
 			}
 			return kept().map(kept -> projecting.apply(kept, full)).orElseGet(() -> plain.apply(full));
 		}
@@ -239,7 +231,7 @@ public interface LiteralBuilder {
 
 		/** The head without the projected columns, if any member carries a marker. */
 		private Optional<Projection.Kept> kept() {
-			return Projection.kept(namespace, name, columns, values, markers.ignored);
+			return Projection.kept(namespace, name, columns, values, markers.ignored());
 		}
 	}
 }

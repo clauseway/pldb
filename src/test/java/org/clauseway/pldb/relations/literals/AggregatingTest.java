@@ -8,22 +8,31 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.clauseway.logic.nogoods.Exclusion.exclude;
 import static org.clauseway.logic.unification.terms.LVal.lval;
 import static org.clauseway.logic.unification.terms.LVar.lvar;
+import static org.clauseway.pldb.relations.Aggregating.aggregating;
 import static org.clauseway.pldb.relations.Aggregating.count;
 import static org.clauseway.pldb.relations.Aggregating.max;
 import static org.clauseway.pldb.relations.Aggregating.min;
 import static org.clauseway.pldb.relations.Aggregating.sumInt;
 import static org.clauseway.pldb.relations.Ignored.ignored;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collector;
 import java.util.stream.Collectors;
 import org.clauseway.functional.tuples.Tuple;
 import org.clauseway.logic.goals.Goal;
+import org.clauseway.logic.solving.Answer;
+import org.clauseway.logic.solving.Call;
 import org.clauseway.logic.solving.Query;
 import org.clauseway.logic.unification.structures.LOption;
 import org.clauseway.logic.unification.terms.Unifiable;
 import org.clauseway.pldb.AnswerProducer;
 import org.clauseway.pldb.AnswerSource;
 import org.clauseway.pldb.inmemory.AnswerStore;
+import org.clauseway.pldb.relations.Aggregation;
+import org.clauseway.pldb.relations.Aggregations;
+import org.clauseway.pldb.relations.Relation;
 import org.junit.Test;
 
 public class AggregatingTest {
@@ -256,6 +265,69 @@ public class AggregatingTest {
 				.containsExactly("{({true})}");
 		assertThat(rows(Literal.flag(queued(db, count(ignored()), lval("ulysses"), ignored()), reserved), reserved))
 				.containsExactly("{({false})}");
+	}
+
+	/** A source that keeps the arguments of every probe it answers. */
+	private static final class Recording implements AnswerSource {
+		private final AnswerSource asked;
+		private final List<String> probes = new ArrayList<>();
+
+		private Recording(AnswerSource asked) {
+			this.asked = asked;
+		}
+
+		@Override
+		public Iterable<Answer<Relation>> answers(Call<Relation> probe) {
+			probes.add(probe.getArguments().toString());
+			return asked.answers(probe);
+		}
+
+		@Override
+		public long estimate(Call<Relation> probe) {
+			return asked.estimate(probe);
+		}
+	}
+
+	@Test(timeout = 5000)
+	public void aGroupColumnWithAValueAsksTheSourceForThatGroupOnly() {
+		Recording source = new Recording(db());
+		Unifiable<Integer> first = lvar();
+
+		assertThat(rows(reservation(source, min(first), lval("dune"), ignored()), first))
+				.containsExactly("{({4})}");
+		assertThat(source.probes).containsExactly("{(_.0, {dune}, _.1)}");
+	}
+
+	@Test(timeout = 5000)
+	public void aGroupColumnBoundBeforeTheCallAsksTheSourceForThatGroupOnly() {
+		Recording source = new Recording(db());
+		Unifiable<String> isbn = lvar();
+		Unifiable<Integer> first = lvar();
+
+		assertThat(rows(isbn.unifies("dune").and(reservation(source, min(first), isbn, ignored())), first))
+				.containsExactly("{({4})}");
+		assertThat(source.probes).containsExactly("{(_.0, {dune}, _.1)}");
+	}
+
+	@Test(timeout = 5000)
+	public void aCallForOneGroupIsAnsweredFromTheTableOfAllGroups() {
+		Recording source = new Recording(db());
+		AtomicInteger aggregated = new AtomicInteger();
+		Aggregation<Integer, Long> counted = Aggregations.of("counted", Collectors.collectingAndThen(
+				Collectors.<Integer> counting(), reservations -> {
+					aggregated.incrementAndGet();
+					return reservations;
+				}));
+		Unifiable<String> isbn = lvar();
+		Unifiable<Long> each = lvar();
+		Unifiable<Long> dune = lvar();
+
+		assertThat(rows(queued(source, aggregating(counted, each), isbn, ignored())
+				.and(queued(source, aggregating(counted, dune), lval("dune"), ignored())), isbn, each, dune))
+				.containsExactly("{({dune}, {3}, {3})}", "{({emma}, {1}, {3})}");
+		// two groups were aggregated and the source was read once: the second call ran no aggregation
+		assertThat(aggregated.get()).isEqualTo(2);
+		assertThat(source.probes).containsExactly("{(_.0, _.1, _.2)}");
 	}
 
 	@Test
