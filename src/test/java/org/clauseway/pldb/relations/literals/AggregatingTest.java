@@ -26,10 +26,12 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collector;
 import java.util.stream.Collectors;
+import org.clauseway.functional.algebra.Semirings;
 import org.clauseway.functional.tuples.Tuple;
 import org.clauseway.logic.goals.Goal;
 import org.clauseway.logic.solving.Answer;
 import org.clauseway.logic.solving.Call;
+import org.clauseway.logic.solving.Measure;
 import org.clauseway.logic.solving.Query;
 import org.clauseway.logic.unification.structures.LOption;
 import org.clauseway.logic.unification.terms.Unifiable;
@@ -484,6 +486,33 @@ public class AggregatingTest {
 				.hasMessageContaining("copy")
 				.hasMessageContaining("column 'room'")
 				.hasMessageContaining("an aggregation marker inside some");
+	}
+
+	private static final Measure<Long> COST = Measure.of(AggregatingTest.class, "cost", Semirings.MIN_PLUS);
+
+	/** Two ways to port 1, the cheaper at 5; one way to port 2, at 9. */
+	private static Literal<?> fare(Unifiable<Integer> port) {
+		return Literal.relation(AggregatingTest.class, "fare")
+				.arg("port", port)
+				.solving(port.unifies(1).and(COST.factor(7L))
+						.or(port.unifies(1).and(COST.factor(5L)))
+						.or(port.unifies(2).and(COST.factor(9L))));
+	}
+
+	private static List<String> costs(Goal goal, Unifiable<Long> ports) {
+		return Query.of(goal).weighted(COST).select(ports).rows()
+				.map(row -> row.get(ports) + " at " + row.value(COST))
+				.sorted()
+				.collect(Collectors.toList());
+	}
+
+	@Test(timeout = 5000)
+	public void aGroupsRowHoldsNoValueInAWeightedQuery() {
+		Unifiable<Long> ports = lvar();
+
+		// the two ports cost 5 and 9; their count is a fact about both and costs nothing
+		assertThat(costs(fare(count(ports)), ports)).containsExactly("2 at 0");
+		assertThat(costs(COST.factor(3L).and(fare(count(ports))), ports)).containsExactly("2 at 3");
 	}
 
 	@Test
