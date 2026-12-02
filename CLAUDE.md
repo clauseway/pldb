@@ -62,7 +62,7 @@ Java 8, vavr, lombok. Auto-loaded every session — read before changing code.
 
 ## Landmines
 
-- **Property and Relation identity is VALUE-based (name + flags).** Two
+- **Property and Relation identity is VALUE-based (namespace + name + flags).** Two
   `Property.of("water")` are the same column; a copy-pasted constant silently reads the
   wrong one. See `docs/design/database-ergonomics.md` before touching identity.
 - **The proof kind is chosen by door, checked by type.** `over` wants a
