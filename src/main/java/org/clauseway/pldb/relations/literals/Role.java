@@ -1,39 +1,37 @@
 package org.clauseway.pldb.relations.literals;
 
 // ABOUTME: What a call asks of one column of its relation, read from the value the caller put there:
-// ABOUTME: group by it, ignore it, or aggregate it.
+// ABOUTME: group by it, ignore it, keep only the rows where it holds a value, or aggregate it.
 
-import java.util.List;
 import java.util.Optional;
-import java.util.stream.Collectors;
-import java.util.stream.IntStream;
-import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.clauseway.logic.unification.MiniKanren;
 import org.clauseway.logic.unification.structures.LOption;
+import org.clauseway.logic.unification.terms.Term;
 import org.clauseway.logic.unification.terms.Unifiable;
 import org.clauseway.pldb.relations.Aggregating;
+import org.clauseway.pldb.relations.Aggregation;
+import org.clauseway.pldb.relations.Ignored;
 import org.clauseway.pldb.relations.Property;
 
 /**
- * A column that holds a variable or a value is a group column. A column
- * that holds {@code ignored()} is ignored, and one that holds
- * {@code some(ignored())} is ignored where it holds a value: the rows
- * with none are left out. A column that holds an aggregation marker is
- * aggregated, unless the marker's result is {@code ignored()}: an
- * aggregation nobody reads asks only whether the group has a row, which
- * is what an ignored column asks.
+ * A column has one of four roles in a call:
+ * <ul>
+ * <li>it holds a variable or a value: a group column, which stays in the head;</li>
+ * <li>it holds {@code ignored()}: ignored, with no place in the head;</li>
+ * <li>it holds {@code some(ignored())}: ignored where it holds a value, so the rows with none
+ * are left out;</li>
+ * <li>it holds an aggregation marker: aggregated, and the result takes its place in the head.</li>
+ * </ul>
+ * An aggregation marker whose result is {@code ignored()} is an ignored column: an aggregation
+ * nobody reads asks only whether the group has a row, which is what an ignored column asks.
  */
-@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
-final class Role {
-
-	private final boolean ignored;
-	private final boolean present;
-	private final Optional<Aggregating<?, ?>> aggregation;
+abstract class Role {
 
 	/**
 	 * The role of the relation's column that holds the value. The markers in it are claimed: the
-	 * first head a marker appears in owns it.
+	 * first head a marker appears in owns it, and in a later head it is the plain variable it
+	 * delegates to, so its column there is a group column.
 	 */
 	static Role claimed(String relation, String column, Unifiable<?> value) {
 		if (inSome(value).filter(Aggregating.class::isInstance).isPresent()) {
@@ -41,48 +39,129 @@ final class Role {
 					+ "' holds an aggregation marker inside some — an aggregation over the values"
 					+ " of an optional column is not built");
 		}
-		Optional<Aggregating<?, ?>> marker = Optional.of(value)
+		Optional<Aggregating<?, ?>> aggregating = Optional.of(value)
 				.filter(Aggregating.class::isInstance)
 				.<Aggregating<?, ?>> map(Aggregating.class::cast)
 				.filter(Aggregating::claim);
-		boolean unread = marker.map(Aggregating::getResult).map(Projection::claimed).orElse(false);
-		boolean ignored = unread || Projection.claimed(value);
-		return new Role(ignored, ignored && inSome(value).isPresent(), marker.filter(read -> !unread));
+		if (aggregating.isPresent()) {
+			boolean unread = ignoredMarker(aggregating.get().getResult()).map(Ignored::claim).orElse(false);
+			return unread ? new IgnoredColumn() : new AggregatedColumn(aggregating.get());
+		}
+		if (!ignoredMarker(value).map(Ignored::claim).orElse(false)) {
+			return new GroupColumn();
+		}
+		return value instanceof Ignored ? new IgnoredColumn() : new ValuedOnly();
 	}
 
-	private static Optional<Object> inSome(Unifiable<?> value) {
+	/** The projection marker at the arg, or one level inside a some(): present, don't care. */
+	static Optional<Ignored<?>> ignoredMarker(Term<?> value) {
+		if (value instanceof Ignored) {
+			return Optional.of((Ignored<?>) value);
+		}
+		return inSome(value)
+				.filter(Ignored.class::isInstance)
+				.map(inner -> (Ignored<?>) inner);
+	}
+
+	private static Optional<Object> inSome(Term<?> value) {
 		return value.asVal()
 				.flatMap(MiniKanren::asLOption)
 				.filter(option -> !option.isNone())
 				.map(LOption::getValue);
 	}
 
-	boolean isIgnored() {
-		return ignored;
-	}
+	/** What the column gives to the head of the generated relation, if it has a place there. */
+	abstract Optional<GeneratedHead.Member> member(Property<?> column, Unifiable<?> value);
 
-	/** Ignored where it holds a value: the call keeps the rows with a value in this column. */
-	boolean isPresent() {
-		return present;
-	}
+	/** How the column shows in the generated relation's name; empty when it leaves no trace there. */
+	abstract Optional<String> named(Property<?> column);
 
 	boolean isGroup() {
-		return !ignored && !aggregation.isPresent();
+		return false;
 	}
 
+	/** The marker of an aggregated column. */
 	Optional<Aggregating<?, ?>> aggregation() {
-		return aggregation;
+		return Optional.empty();
+	}
+
+	/** A column that holds a variable or a value. */
+	private static final class GroupColumn extends Role {
+		@Override
+		Optional<GeneratedHead.Member> member(Property<?> column, Unifiable<?> value) {
+			return Optional.of(new GeneratedHead.Member(column, value));
+		}
+
+		@Override
+		Optional<String> named(Property<?> column) {
+			return Optional.of(column.getName());
+		}
+
+		@Override
+		boolean isGroup() {
+			return true;
+		}
+	}
+
+	/** A column that holds {@code ignored()}. */
+	private static final class IgnoredColumn extends Role {
+		@Override
+		Optional<GeneratedHead.Member> member(Property<?> column, Unifiable<?> value) {
+			return Optional.empty();
+		}
+
+		@Override
+		Optional<String> named(Property<?> column) {
+			return Optional.empty();
+		}
 	}
 
 	/**
-	 * The columns a call keeps only the valued rows of, as they stand in a generated relation's
-	 * name after its head: a call that ignores a column whole and one that ignores it where it
-	 * holds a value are two relations.
+	 * A column that holds {@code some(ignored())}. It has no place in the head and it does show in
+	 * the name: a call that ignores a column whole and one that keeps only its valued rows are two
+	 * relations with a table each.
 	 */
-	static String present(List<Property<?>> columns, List<Role> roles) {
-		return IntStream.range(0, columns.size())
-				.filter(position -> roles.get(position).isPresent())
-				.mapToObj(position -> ";some(" + columns.get(position).getName() + ")")
-				.collect(Collectors.joining());
+	private static final class ValuedOnly extends Role {
+		@Override
+		Optional<GeneratedHead.Member> member(Property<?> column, Unifiable<?> value) {
+			return Optional.empty();
+		}
+
+		@Override
+		Optional<String> named(Property<?> column) {
+			return Optional.of("some(" + column.getName() + ")");
+		}
+	}
+
+	/**
+	 * A column that holds an aggregation marker. The result's column is named by the aggregation
+	 * and the column it reads, as in queued[min(id),isbn], and is in the aggregation's namespace:
+	 * a minimum and a maximum over one column, or two authors' aggregations of one name, are two
+	 * relations with a table each.
+	 */
+	@RequiredArgsConstructor
+	private static final class AggregatedColumn extends Role {
+		private final Aggregating<?, ?> marker;
+
+		@Override
+		Optional<GeneratedHead.Member> member(Property<?> column, Unifiable<?> value) {
+			Aggregation<?, ?> aggregation = marker.getAggregation();
+			return Optional.of(new GeneratedHead.Member(
+					Property.of(aggregation.namespace(), resultName(column)), marker.getResult()));
+		}
+
+		@Override
+		Optional<String> named(Property<?> column) {
+			return Optional.of(resultName(column));
+		}
+
+		private String resultName(Property<?> column) {
+			return marker.getAggregation().name() + "(" + column.getName() + ")";
+		}
+
+		@Override
+		Optional<Aggregating<?, ?>> aggregation() {
+			return Optional.of(marker);
+		}
 	}
 }

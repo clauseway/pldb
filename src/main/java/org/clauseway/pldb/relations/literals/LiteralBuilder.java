@@ -188,24 +188,24 @@ public interface LiteralBuilder {
 		public External<S> from(AnswerSource source) {
 			return marked(new SourceLiteral<>(relation(), Array.ofAll(values), schema, source),
 					full -> full,
-					(kept, full) -> new ProjectedExternal<>(kept.rel, kept.args, schema, full),
-					grouping -> new AggregatedExternal<>(grouping.relation(), grouping.args(), schema, grouping));
+					(head, full) -> new ProjectedExternal<>(head.relation, head.args, schema, full),
+					(head, grouping) -> new AggregatedExternal<>(head.relation, head.args, schema, grouping));
 		}
 
 		@Override
 		public External<S> produced(AnswerProducer producer) {
 			return marked(new ProducerLiteral<>(relation(), Array.ofAll(values), schema, producer),
 					full -> full,
-					(kept, full) -> new ProjectedExternal<>(kept.rel, kept.args, schema, full),
-					grouping -> new AggregatedExternal<>(grouping.relation(), grouping.args(), schema, grouping));
+					(head, full) -> new ProjectedExternal<>(head.relation, head.args, schema, full),
+					(head, grouping) -> new AggregatedExternal<>(head.relation, head.args, schema, grouping));
 		}
 
 		@Override
 		public Literal<S> solving(Goal body) {
 			return marked(new RuleLiteral<>(relation(), Array.ofAll(values), schema, body),
 					full -> full,
-					(kept, full) -> new RuleLiteral<>(kept.rel, kept.args, schema, full),
-					grouping -> new RuleLiteral<>(grouping.relation(), grouping.args(), schema, grouping));
+					(head, full) -> new RuleLiteral<>(head.relation, head.args, schema, full),
+					(head, grouping) -> new RuleLiteral<>(head.relation, head.args, schema, grouping));
 		}
 
 		/**
@@ -216,21 +216,17 @@ public interface LiteralBuilder {
 		 */
 		private <F extends Literal<S>, L> L marked(F full,
 				Function<F, L> plain,
-				BiFunction<Projection.Kept, F, L> projecting,
-				Function<Grouping, L> aggregating) {
-			if (markers.isAggregate()) {
-				return aggregating.apply(new Grouping(namespace, full, markers.roles));
-			}
-			return kept().map(kept -> projecting.apply(kept, full)).orElseGet(() -> plain.apply(full));
+				BiFunction<GeneratedHead, F, L> projecting,
+				BiFunction<GeneratedHead, Grouping, L> aggregating) {
+			return GeneratedHead.of(namespace, name, columns, values, markers.roles)
+					.map(head -> markers.isAggregate()
+							? aggregating.apply(head, new Grouping(full, markers.roles, head))
+							: projecting.apply(head, full))
+					.orElseGet(() -> plain.apply(full));
 		}
 
 		private Relation relation() {
 			return RelationN.of(namespace, name, columns.toArray(new Property<?>[0]));
-		}
-
-		/** The head without the projected columns, if any member carries a marker. */
-		private Optional<Projection.Kept> kept() {
-			return Projection.kept(namespace, name, columns, values, markers.roles);
 		}
 	}
 }

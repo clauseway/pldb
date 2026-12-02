@@ -559,12 +559,24 @@ public class AggregatingTest {
 	}
 
 	@Test
+	public void anIgnoredInputColumnOfAnAggregatedCallRefuses() {
+		Unifiable<Long> reservations = lvar();
+
+		assertThatThrownBy(() -> Literal.relation(AggregatingTest.class, "lookup")
+				.arg("key", ignored()).ground()
+				.arg("found", count(reservations))
+				.from(db()))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("column 'key' is ground — an input cannot be projected away");
+	}
+
+	@Test
 	public void anAggregatedCallIsNotAFact() {
 		Unifiable<Integer> first = lvar();
 
 		assertThatThrownBy(() -> reservation(db(), min(first), lval("dune"), ignored()).fact())
 				.isInstanceOf(IllegalStateException.class)
-				.hasMessageContaining("reservation[isbn,min(id)]")
+				.hasMessageContaining("reservation[min(id),isbn]")
 				.hasMessageContaining("an aggregated row is a question, not a fact");
 	}
 }

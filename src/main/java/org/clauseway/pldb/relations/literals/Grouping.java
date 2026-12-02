@@ -6,11 +6,11 @@ package org.clauseway.pldb.relations.literals;
 import static org.clauseway.logic.constraints.Constraints.unify;
 import static org.clauseway.logic.unification.terms.LVal.lval;
 
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -27,12 +27,8 @@ import org.clauseway.logic.unification.terms.Reified;
 import org.clauseway.logic.unification.terms.Term;
 import org.clauseway.logic.unification.terms.Unifiable;
 import org.clauseway.pldb.relations.Aggregating;
-import org.clauseway.pldb.relations.Aggregation;
 import org.clauseway.pldb.relations.Answers;
-import org.clauseway.pldb.relations.Property;
 import org.clauseway.pldb.relations.Relation;
-import org.clauseway.pldb.relations.RelationN;
-import org.clauseway.vavr.collection.Array;
 
 /**
  * An aggregated call is a call of a generated rule. Its head is the
@@ -48,43 +44,30 @@ import org.clauseway.vavr.collection.Array;
 final class Grouping implements Goal {
 
 	private final Literal<?> aggregated;
+	private final GeneratedHead head;
 	private final List<Integer> groupByPositions;
-	private final List<Aggregated<?, ?>> aggregations;
-	private final Relation relation;
+	private final List<HeadValue> headValues;
 
-	/** One role per column of the aggregated relation, in the order of its columns. */
-	Grouping(String namespace, Literal<?> aggregated, List<Role> roles) {
-		Property<?>[] columns = aggregated.getRelation().getProperties();
+	/** One role per column of the aggregated relation, in the order of its columns, and the head they leave. */
+	Grouping(Literal<?> aggregated, List<Role> roles, GeneratedHead head) {
 		this.aggregated = aggregated;
-		this.groupByPositions = IntStream.range(0, columns.length)
+		this.head = head;
+		this.groupByPositions = IntStream.range(0, roles.size())
 				.filter(position -> roles.get(position).isGroup())
 				.boxed()
 				.collect(Collectors.toList());
-		this.aggregations = IntStream.range(0, columns.length)
-				.filter(position -> roles.get(position).aggregation().isPresent())
-				.mapToObj(position -> Aggregated.of(position, columns[position], roles.get(position).aggregation().get()))
+		this.headValues = IntStream.range(0, roles.size())
+				.mapToObj(position -> headValue(position, roles.get(position)))
+				.filter(Optional::isPresent)
+				.map(Optional::get)
 				.collect(Collectors.toList());
-		List<Property<?>> head = Stream.concat(
-						groupByPositions.stream().map(position -> columns[position]),
-						aggregations.stream().map(Aggregated::resultColumn))
-				.collect(Collectors.toList());
-		String headNames = head.stream().map(Property::getName).collect(Collectors.joining(","));
-		// each result column is named by its aggregation, as in queued[isbn,min(id)], so a
-		// minimum and a maximum over one column are two relations with a table each
-		this.relation = RelationN.of(namespace, aggregated.getRelation().getName() + "[" + headNames
-				+ Role.present(Arrays.asList(columns), roles) + "]", head.toArray(new Property<?>[0]));
 	}
 
-	/** The generated relation: the full relation's name with the head it is aggregated to. */
-	Relation relation() {
-		return relation;
-	}
-
-	/** The head of the generated rule: the group columns' arguments, then each marker's result. */
-	Array<Unifiable<?>> args() {
-		Stream<Unifiable<?>> groupArgs = groupByPositions.stream().map(aggregated.getArgs()::get);
-		Stream<Unifiable<?>> results = aggregations.stream().map(Aggregated::resultVariable);
-		return Array.ofAll(Stream.concat(groupArgs, results).collect(Collectors.toList()));
+	private static Optional<HeadValue> headValue(int position, Role role) {
+		if (role.isGroup()) {
+			return Optional.of(new GroupValue(position));
+		}
+		return role.aggregation().map(marker -> new Aggregated<>(position, marker));
 	}
 
 	/**
@@ -111,9 +94,9 @@ final class Grouping implements Goal {
 				.distinct()
 				.map(FullRow::of)
 				.collect(Collectors.groupingBy(this::keyOf, LinkedHashMap::new, Collectors.toList()));
-		Unifiable<Tuple> head = lval(Tuple.ofAll(args().map(Unifiable::getObjectTerm).toJavaArray()));
-		return groups.entrySet().stream()
-				.<Goal> map(group -> unify(head, headRow(group.getKey(), group.getValue())))
+		Unifiable<Tuple> headArgs = lval(Tuple.ofAll(head.args.map(Unifiable::getObjectTerm).toJavaArray()));
+		return groups.values().stream()
+				.<Goal> map(group -> unify(headArgs, headRow(group)))
 				.reduce(Goal::or)
 				.orElseGet(Goal::failure);
 	}
@@ -147,10 +130,10 @@ final class Grouping implements Goal {
 		return new GroupKey(groupByPositions.stream().map(row::valueAt).collect(Collectors.toList()));
 	}
 
-	/** A group's row in the shape of the head: the key's values, then each aggregation's result. */
-	private Unifiable<Tuple> headRow(GroupKey key, List<FullRow> grouped) {
-		Stream<Object> results = aggregations.stream().map(aggregation -> aggregation.over(grouped));
-		return lval(Tuple.ofAll(Stream.concat(key.values.stream(), results)
+	/** A group's row in the shape of the head: for each head column, the group's value or the aggregation's result. */
+	private Unifiable<Tuple> headRow(List<FullRow> grouped) {
+		return lval(Tuple.ofAll(headValues.stream()
+				.map(headValue -> headValue.over(grouped))
 				.map(value -> lval(value).getObjectTerm())
 				.toArray()));
 	}
@@ -176,35 +159,34 @@ final class Grouping implements Goal {
 		private final List<Object> values;
 	}
 
+	/** What one column of the head holds for a group of rows. A group is never empty. */
+	private interface HeadValue {
+		Object over(List<FullRow> grouped);
+	}
+
+	/** A group column: every row of the group has the same value there. */
+	@RequiredArgsConstructor
+	private static final class GroupValue implements HeadValue {
+		private final int position;
+
+		@Override
+		public Object over(List<FullRow> grouped) {
+			return grouped.get(0).valueAt(position);
+		}
+	}
+
 	/** A column that holds an aggregation marker: where it stands, and what the marker asks for. */
 	@RequiredArgsConstructor
-	private static final class Aggregated<T, R> {
+	private static final class Aggregated<T, R> implements HeadValue {
 		private final int position;
-		private final Property<?> column;
 		private final Aggregating<T, R> marker;
 
-		static <T, R> Aggregated<T, R> of(int position, Property<?> column, Aggregating<T, R> marker) {
-			return new Aggregated<>(position, column, marker);
-		}
-
 		/** The aggregation over this column's values in the rows of one group. */
+		@Override
 		@SuppressWarnings("unchecked")
-		R over(List<FullRow> grouped) {
+		public R over(List<FullRow> grouped) {
 			Stream<T> values = grouped.stream().map(row -> (T) row.valueAt(position));
 			return values.collect(marker.getAggregation().collector());
-		}
-
-		Unifiable<R> resultVariable() {
-			return marker.getResult();
-		}
-
-		/**
-		 * The result's column in the generated relation: named by the aggregation and the column it
-		 * reads, in the aggregation's namespace.
-		 */
-		Property<R> resultColumn() {
-			Aggregation<T, R> aggregation = marker.getAggregation();
-			return Property.of(aggregation.namespace(), aggregation.name() + "(" + column.getName() + ")");
 		}
 	}
 }
