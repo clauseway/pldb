@@ -95,7 +95,7 @@ final class Grouping implements Goal {
 		Unifiable<Tuple> row = lval(Tuple.ofAll(aggregated.getArgs().map(Unifiable::getObjectTerm).toJavaArray()));
 		Cont<Answer<Relation>, Nothing> rows = aggregated.apply(s)
 				.flatMap(given -> k -> Answer.capture(aggregated.getRelation(), given, row).flatMap(k));
-		return k -> Exhaustion.collected(rows)
+		return k -> Exhaustion.collected("aggregation over " + aggregated.getRelation().getName(), rows)
 				.flatMap(answers -> aggregate(answers).apply(s).apply(k));
 	}
 

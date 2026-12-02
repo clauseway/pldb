@@ -5,6 +5,7 @@ package org.clauseway.pldb.relations.literals;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.clauseway.logic.goals.Goal.defer;
 import static org.clauseway.logic.nogoods.Exclusion.exclude;
 import static org.clauseway.logic.unification.terms.LVal.lval;
 import static org.clauseway.logic.unification.terms.LVar.lvar;
@@ -328,6 +329,26 @@ public class AggregatingTest {
 		// two groups were aggregated and the source was read once: the second call ran no aggregation
 		assertThat(aggregated.get()).isEqualTo(2);
 		assertThat(source.probes).containsExactly("{(_.0, _.1, _.2)}");
+	}
+
+	/** tally(x, n) :- x = 1, n is the count of tally's own rows: an aggregation through its own recursion. */
+	private static Literal<?> tally(Unifiable<Integer> x, Unifiable<Long> n) {
+		return Literal.relation(AggregatingTest.class, "tally")
+				.arg("x", x)
+				.arg("n", n)
+				.solving(x.unifies(1).and(defer(() -> tally(count(n), ignored()))));
+	}
+
+	@Test(timeout = 8000)
+	public void anAggregationInsideItsOwnRecursionMeetsTheStrandRefusal() {
+		Unifiable<Integer> x = lvar();
+		Unifiable<Long> n = lvar();
+
+		assertThatThrownBy(() -> rows(tally(x, n), x, n))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("blocked at unsealed")
+				.hasMessageContaining("tally[count(x)]")
+				.hasMessageContaining("aggregation over tally");
 	}
 
 	@Test
