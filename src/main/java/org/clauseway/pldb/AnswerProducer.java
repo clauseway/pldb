@@ -3,13 +3,9 @@ package org.clauseway.pldb;
 // ABOUTME: The seam's async kind: a source IS the produce function — emissions on
 // ABOUTME: the caller's scheduler, completion is the seal.
 
-import java.util.Collection;
-import java.util.Queue;
-import java.util.concurrent.ConcurrentLinkedQueue;
 import org.clauseway.functional.Nothing;
 import org.clauseway.functional.fibers.Emitter;
 import org.clauseway.functional.fibers.Fiber;
-import org.clauseway.functional.fibers.interpreter.Scope;
 import org.clauseway.logic.solving.Call;
 import org.clauseway.logic.solving.Answer;
 import org.clauseway.pldb.relations.Relation;
@@ -30,26 +26,6 @@ import org.clauseway.pldb.relations.Relation;
 public interface AnswerProducer {
 
 	Fiber<Nothing> produce(Call<Relation> probe, Emitter<Answer<Relation>> emit);
-
-	/**
-	 * Produce drained TO THE SEAL: every answer to the probe, once the
-	 * production is complete. The claimed sub-scope catches forked
-	 * deliveries: produce's own fiber can complete while flat-forked
-	 * deliveries still run, so the seal of the claiming scope, not
-	 * produce's return, is what makes the drain complete. The scope is
-	 * named by the reader, so a wait that can never end is refused by who
-	 * waits.
-	 */
-	default Fiber<Collection<Answer<Relation>>> drained(String reader, Call<Relation> probe) {
-		Scope sub = Scope.scope(reader);
-		Queue<Answer<Relation>> delivered = new ConcurrentLinkedQueue<>();
-		return Fiber.claim(sub, produce(probe, answer -> {
-					delivered.add(answer);
-					return Fiber.done(Nothing.nothing());
-				}))
-				.flatMap(explored -> Fiber.sealed(sub))
-				.map(sealed -> delivered);
-	}
 
 	/** Upper bound on produce's emissions — pricing, always synchronous. */
 	default long estimate(Call<Relation> probe) {

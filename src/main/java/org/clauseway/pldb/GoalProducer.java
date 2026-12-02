@@ -15,7 +15,6 @@ import org.clauseway.functional.fibers.Fiber;
 import org.clauseway.functional.tuples.Tuple;
 import org.clauseway.logic.goals.Conjunction;
 import org.clauseway.logic.goals.Goal;
-import org.clauseway.logic.goals.Knowledge;
 import org.clauseway.logic.tabling.Tabling;
 import org.clauseway.logic.solving.Measures;
 import org.clauseway.logic.solving.Query;
@@ -55,22 +54,6 @@ public final class GoalProducer implements AnswerProducer {
 	/** A production inside a solve that computes measures: its derivations start at {@code start}. */
 	public static GoalProducer of(Relation rel, Goal rule, List<Unifiable<?>> heads, Table table, Measures start) {
 		return new GoalProducer(rel, rule, Array.ofAll(heads), table, Option.some(start));
-	}
-
-	/**
-	 * The rule's production inside the solve the package belongs to: over
-	 * that solve's table, starting where the asking solve's derivations
-	 * start — its measures, each at one.
-	 */
-	public static GoalProducer within(Knowledge pkg, Relation rel, Goal rule, List<Unifiable<?>> heads) {
-		Table table = pkg.getStores().get(Table.class)
-				.map(Table.class::cast)
-				.getOrElseThrow(() -> new IllegalStateException(
-						"rule '" + rel.getName() + "' read to its seal outside a solve: no table in the package"));
-		return pkg.getStores().get(Measures.class)
-				.map(Measures.class::cast)
-				.map(running -> of(rel, rule, heads, table, running.one()))
-				.getOrElse(() -> of(rel, rule, heads, table));
 	}
 
 	@Override
