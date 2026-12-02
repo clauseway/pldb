@@ -35,6 +35,21 @@ public final class Aggregations {
 		return shipped("sum", Collectors.summingInt(Integer::intValue));
 	}
 
+	/** The sum of the group's values. */
+	public static Aggregation<Long, Long> sumLong() {
+		return shipped("sum", Collectors.summingLong(Long::longValue));
+	}
+
+	/** The sum of the group's values. */
+	public static Aggregation<Double, Double> sumDouble() {
+		return shipped("sum", Collectors.summingDouble(Double::doubleValue));
+	}
+
+	/** The arithmetic mean of the group's values. */
+	public static <T extends Number> Aggregation<T, Double> mean() {
+		return shipped("mean", Collectors.averagingDouble(Number::doubleValue));
+	}
+
 	/**
 	 * An aggregation of the caller's own. The class is its namespace, as a
 	 * relation's is: two authors' aggregations of one name stay two.

@@ -49,4 +49,16 @@ public final class Aggregating<T, R> extends MagicVar<T> {
 	public static Unifiable<Integer> sumInt(Unifiable<Integer> result) {
 		return aggregating(Aggregations.sumInt(), result);
 	}
+
+	public static Unifiable<Long> sumLong(Unifiable<Long> result) {
+		return aggregating(Aggregations.sumLong(), result);
+	}
+
+	public static Unifiable<Double> sumDouble(Unifiable<Double> result) {
+		return aggregating(Aggregations.sumDouble(), result);
+	}
+
+	public static <T extends Number> Unifiable<T> mean(Unifiable<Double> result) {
+		return aggregating(Aggregations.mean(), result);
+	}
 }

@@ -12,8 +12,11 @@ import static org.clauseway.logic.unification.terms.LVar.lvar;
 import static org.clauseway.pldb.relations.Aggregating.aggregating;
 import static org.clauseway.pldb.relations.Aggregating.count;
 import static org.clauseway.pldb.relations.Aggregating.max;
+import static org.clauseway.pldb.relations.Aggregating.mean;
 import static org.clauseway.pldb.relations.Aggregating.min;
+import static org.clauseway.pldb.relations.Aggregating.sumDouble;
 import static org.clauseway.pldb.relations.Aggregating.sumInt;
+import static org.clauseway.pldb.relations.Aggregating.sumLong;
 import static org.clauseway.pldb.relations.Ignored.ignored;
 
 import java.util.ArrayList;
@@ -365,6 +368,58 @@ public class AggregatingTest {
 		assertThat(rows(queued(db, ignored(), isbn, aggregating(plain, ones))
 				.and(queued(db, ignored(), isbn, aggregating(tenfold, tens))), isbn, ones, tens))
 				.containsExactly("{({dune}, {4}, {40})}", "{({emma}, {3}, {30})}");
+	}
+
+	@Test(timeout = 5000)
+	public void severalMarkersInOneCallAggregateOverTheSameGroups() {
+		Unifiable<String> isbn = lvar();
+		Unifiable<Integer> first = lvar();
+		Unifiable<Integer> members = lvar();
+
+		// the smallest id and the sum of the members are not taken from one row
+		assertThat(rows(queued(db(), min(first), isbn, sumInt(members)), isbn, first, members))
+				.containsExactly("{({dune}, {4}, {4})}", "{({emma}, {7}, {3})}");
+	}
+
+	@Test(timeout = 5000)
+	public void twoAggregationsOfTheCallersOwnWithTwoNamesKeepTheirOwnResults() {
+		Aggregation<Integer, Integer> plain = Aggregations.of(AggregatingTest.class, "total",
+				Collectors.summingInt(member -> member));
+		Aggregation<Integer, Integer> tenfold = Aggregations.of(AggregatingTest.class, "tenfold",
+				Collectors.summingInt(member -> 10 * member));
+		AnswerStore db = db();
+		Unifiable<String> isbn = lvar();
+		Unifiable<Integer> ones = lvar();
+		Unifiable<Integer> tens = lvar();
+
+		assertThat(rows(queued(db, ignored(), isbn, aggregating(plain, ones))
+				.and(queued(db, ignored(), isbn, aggregating(tenfold, tens))), isbn, ones, tens))
+				.containsExactly("{({dune}, {4}, {40})}", "{({emma}, {3}, {30})}");
+	}
+
+	private static External<?> fee(AnswerSource db, Unifiable<Integer> loan, Unifiable<Long> cents,
+			Unifiable<Double> rate) {
+		return Literal.relation(AggregatingTest.class, "fee")
+				.arg("loan", loan)
+				.arg("cents", cents)
+				.arg("rate", rate)
+				.from(db);
+	}
+
+	@Test(timeout = 5000)
+	public void theSumsAndTheMeanOverTheWholeRelation() {
+		AnswerStore fees = AnswerStore.empty().asserting(
+				fee(null, lval(1), lval(250L), lval(0.5)),
+				fee(null, lval(2), lval(100L), lval(1.5)),
+				fee(null, lval(3), lval(250L), lval(2.5)));
+		Unifiable<Long> cents = lvar();
+		Unifiable<Double> rates = lvar();
+		Unifiable<Double> average = lvar();
+
+		assertThat(rows(fee(fees, ignored(), sumLong(cents), ignored()), cents)).containsExactly("{({600})}");
+		assertThat(rows(fee(fees, ignored(), ignored(), sumDouble(rates)), rates)).containsExactly("{({4.5})}");
+		assertThat(rows(fee(fees, ignored(), ignored(), mean(average)), average)).containsExactly("{({1.5})}");
+		assertThat(rows(fee(AnswerStore.empty(), ignored(), ignored(), mean(average)), average)).isEmpty();
 	}
 
 	@Test
