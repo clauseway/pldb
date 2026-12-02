@@ -53,7 +53,7 @@ public interface External<R extends Schema<?>> extends Literal<R> {
 	default Selector<Answer<Relation>> facts() {
 		int position = 0;
 		for (Unifiable<?> key : getRow().keys()) {
-			if (Role.ignoredMarker(key).isPresent()) {
+			if (Role.asIgnored(key).isPresent()) {
 				throw new IllegalStateException("column '" + getRow().columns().get(position).getName()
 						+ "' is ignored() — a projection leaves the relation; a literal landing facts"
 						+ " needs a variable or a value in every column");

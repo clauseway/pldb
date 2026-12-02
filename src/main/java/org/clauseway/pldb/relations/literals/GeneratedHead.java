@@ -33,6 +33,8 @@ final class GeneratedHead {
 	/** The generated relation: the full relation's name with what the call asks of its columns. */
 	final Relation relation;
 	final Array<Unifiable<?>> args;
+	/** Whether a column of the call is aggregated: the generated rule then waits for the full relation. */
+	final boolean aggregated;
 
 	/** One column of a generated head with the argument the call holds there. */
 	@RequiredArgsConstructor
@@ -69,6 +71,7 @@ final class GeneratedHead {
 		return Optional.of(new GeneratedHead(
 				RelationN.of(namespace, name + "[" + names + "]",
 						members.stream().map(member -> member.column).toArray(Property<?>[]::new)),
-				Array.ofAll(members.stream().<Unifiable<?>> map(member -> member.argument).collect(Collectors.toList()))));
+				Array.ofAll(members.stream().<Unifiable<?>> map(member -> member.argument).collect(Collectors.toList())),
+				roles.stream().anyMatch(role -> role.aggregation().isPresent())));
 	}
 }

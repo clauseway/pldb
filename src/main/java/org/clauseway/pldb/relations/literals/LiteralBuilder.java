@@ -82,10 +82,10 @@ public interface LiteralBuilder {
 
 		@Override
 		public <T extends Schema<?>> Backend<T> schema(T row) {
-			Markers markers = new Markers(name);
+			List<Role> roles = new ArrayList<>();
 			Iterator<? extends Unifiable<?>> keys = row.keys().iterator();
-			row.columns().forEach(column -> markers.claim(column.getName(), keys.next()));
-			return new Builder<>(namespace, name, row, markers);
+			row.columns().forEach(column -> roles.add(Role.claimed(name, column.getName(), keys.next())));
+			return new Builder<>(namespace, name, row, roles);
 		}
 
 		@Override
@@ -98,21 +98,20 @@ public interface LiteralBuilder {
 	final class Inline implements Columns {
 		private final String namespace;
 		private final String name;
-		private final Markers markers;
+		private final List<Role> roles = new ArrayList<>();
 		private Schema.Columns row;
 
 		private Inline(String namespace, String name, String column, Unifiable<?> value) {
 			this.namespace = namespace;
 			this.name = name;
-			this.markers = new Markers(name);
 			this.row = Schema.builder().arg(column, value);
-			markers.claim(column, value);
+			roles.add(Role.claimed(name, column, value));
 		}
 
 		@Override
 		public Columns arg(String column, Unifiable<?> value) {
 			row = row.arg(column, value);
-			markers.claim(column, value);
+			roles.add(Role.claimed(name, column, value));
 			return this;
 		}
 
@@ -144,22 +143,7 @@ public interface LiteralBuilder {
 		}
 
 		private Builder<Schema.Anonymous> built() {
-			return new Builder<>(namespace, name, row.build(), markers);
-		}
-	}
-
-	/** The role of each column of a head, in the order of the columns. */
-	@RequiredArgsConstructor
-	final class Markers {
-		private final String relation;
-		private final List<Role> roles = new ArrayList<>();
-
-		private void claim(String column, Unifiable<?> value) {
-			roles.add(Role.claimed(relation, column, value));
-		}
-
-		private boolean isAggregate() {
-			return roles.stream().anyMatch(role -> role.aggregation().isPresent());
+			return new Builder<>(namespace, name, row.build(), roles);
 		}
 	}
 
@@ -170,13 +154,14 @@ public interface LiteralBuilder {
 		private final S schema;
 		private final List<Property<?>> columns = new ArrayList<>();
 		private final List<Unifiable<?>> values = new ArrayList<>();
-		private final Markers markers;
+		/** The role of each column of the head, in the order of the columns. */
+		private final List<Role> roles;
 
-		private Builder(String namespace, String name, S schema, Markers markers) {
+		private Builder(String namespace, String name, S schema, List<Role> roles) {
 			this.namespace = namespace;
 			this.name = name;
 			this.schema = schema;
-			this.markers = markers;
+			this.roles = roles;
 			Iterator<? extends Unifiable<?>> keys = schema.keys().iterator();
 			for (Property<?> column : schema.columns()) {
 				columns.add(column);
@@ -218,9 +203,9 @@ public interface LiteralBuilder {
 				Function<F, L> plain,
 				BiFunction<GeneratedHead, F, L> projecting,
 				BiFunction<GeneratedHead, Grouping, L> aggregating) {
-			return GeneratedHead.of(namespace, name, columns, values, markers.roles)
-					.map(head -> markers.isAggregate()
-							? aggregating.apply(head, new Grouping(full, markers.roles, head))
+			return GeneratedHead.of(namespace, name, columns, values, roles)
+					.map(head -> head.aggregated
+							? aggregating.apply(head, new Grouping(full, roles, head))
 							: projecting.apply(head, full))
 					.orElseGet(() -> plain.apply(full));
 		}

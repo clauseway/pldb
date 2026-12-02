@@ -34,7 +34,7 @@ abstract class Role {
 	 * delegates to, so its column there is a group column.
 	 */
 	static Role claimed(String relation, String column, Unifiable<?> value) {
-		if (inSome(value).filter(Aggregating.class::isInstance).isPresent()) {
+		if (extractFromSome(value).filter(Aggregating.class::isInstance).isPresent()) {
 			throw new IllegalStateException("relation '" + relation + "': column '" + column
 					+ "' holds an aggregation marker inside some — an aggregation over the values"
 					+ " of an optional column is not built");
@@ -44,26 +44,28 @@ abstract class Role {
 				.<Aggregating<?, ?>> map(Aggregating.class::cast)
 				.filter(Aggregating::claim);
 		if (aggregating.isPresent()) {
-			boolean unread = ignoredMarker(aggregating.get().getResult()).map(Ignored::claim).orElse(false);
+			boolean unread = asIgnored(aggregating.get().getResult())
+					.map(Ignored::claim)
+					.orElse(false);
 			return unread ? new IgnoredColumn() : new AggregatedColumn(aggregating.get());
 		}
-		if (!ignoredMarker(value).map(Ignored::claim).orElse(false)) {
+		if (!asIgnored(value).map(Ignored::claim).orElse(false)) {
 			return new GroupColumn();
 		}
 		return value instanceof Ignored ? new IgnoredColumn() : new ValuedOnly();
 	}
 
 	/** The projection marker at the arg, or one level inside a some(): present, don't care. */
-	static Optional<Ignored<?>> ignoredMarker(Term<?> value) {
+	static Optional<Ignored<?>> asIgnored(Term<?> value) {
 		if (value instanceof Ignored) {
 			return Optional.of((Ignored<?>) value);
 		}
-		return inSome(value)
+		return extractFromSome(value)
 				.filter(Ignored.class::isInstance)
 				.map(inner -> (Ignored<?>) inner);
 	}
 
-	private static Optional<Object> inSome(Term<?> value) {
+	private static Optional<Object> extractFromSome(Term<?> value) {
 		return value.asVal()
 				.flatMap(MiniKanren::asLOption)
 				.filter(option -> !option.isNone())
