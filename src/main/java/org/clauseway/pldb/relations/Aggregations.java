@@ -32,17 +32,17 @@ public final class Aggregations {
 
 	/** The sum of the group's values. */
 	public static Aggregation<Integer, Integer> sumInt() {
-		return shipped("sum", Collectors.summingInt(Integer::intValue));
+		return shipped("sumInt", Collectors.summingInt(Integer::intValue));
 	}
 
 	/** The sum of the group's values. */
 	public static Aggregation<Long, Long> sumLong() {
-		return shipped("sum", Collectors.summingLong(Long::longValue));
+		return shipped("sumLong", Collectors.summingLong(Long::longValue));
 	}
 
 	/** The sum of the group's values. */
 	public static Aggregation<Double, Double> sumDouble() {
-		return shipped("sum", Collectors.summingDouble(Double::doubleValue));
+		return shipped("sumDouble", Collectors.summingDouble(Double::doubleValue));
 	}
 
 	/** The arithmetic mean of the group's values. */

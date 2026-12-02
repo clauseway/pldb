@@ -515,6 +515,27 @@ public class AggregatingTest {
 		assertThat(costs(COST.factor(3L).and(fare(count(ports))), ports)).containsExactly("2 at 3");
 	}
 
+	/** One relation whose amount column the caller types: the same stored column read as an int or as a long. */
+	private static <N> External<?> amount(AnswerSource db, Unifiable<Integer> id, Unifiable<N> value) {
+		return Literal.relation(AggregatingTest.class, "amount")
+				.arg("id", id)
+				.arg("value", value)
+				.from(db);
+	}
+
+	@Test
+	public void sumsOfTwoTypesOverOneColumnAreTwoRelations() {
+		// a table is kept per relation: with one relation for both, the sum asked second would be
+		// read from the table of the first, whatever type its caller gave the column
+		Relation ints = amount(AnswerStore.empty(), ignored(), sumInt(lvar())).getRelation();
+		Relation longs = amount(AnswerStore.empty(), ignored(), sumLong(lvar())).getRelation();
+		Relation doubles = amount(AnswerStore.empty(), ignored(), sumDouble(lvar())).getRelation();
+
+		assertThat(ints).isNotEqualTo(longs);
+		assertThat(ints).isNotEqualTo(doubles);
+		assertThat(longs).isNotEqualTo(doubles);
+	}
+
 	@Test
 	public void anAggregatedCallIsNotAFact() {
 		Unifiable<Integer> first = lvar();
