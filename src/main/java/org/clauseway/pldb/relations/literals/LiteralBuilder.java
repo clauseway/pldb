@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.BiFunction;
 import java.util.function.Function;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.clauseway.logic.goals.Goal;
 import org.clauseway.logic.unification.terms.Unifiable;
@@ -83,8 +82,9 @@ public interface LiteralBuilder {
 
 		@Override
 		public <T extends Schema<?>> Backend<T> schema(T row) {
-			Markers markers = new Markers();
-			row.keys().forEach(markers::claim);
+			Markers markers = new Markers(name);
+			Iterator<? extends Unifiable<?>> keys = row.keys().iterator();
+			row.columns().forEach(column -> markers.claim(column.getName(), keys.next()));
 			return new Builder<>(namespace, name, row, markers);
 		}
 
@@ -98,20 +98,21 @@ public interface LiteralBuilder {
 	final class Inline implements Columns {
 		private final String namespace;
 		private final String name;
-		private final Markers markers = new Markers();
+		private final Markers markers;
 		private Schema.Columns row;
 
 		private Inline(String namespace, String name, String column, Unifiable<?> value) {
 			this.namespace = namespace;
 			this.name = name;
+			this.markers = new Markers(name);
 			this.row = Schema.builder().arg(column, value);
-			markers.claim(value);
+			markers.claim(column, value);
 		}
 
 		@Override
 		public Columns arg(String column, Unifiable<?> value) {
 			row = row.arg(column, value);
-			markers.claim(value);
+			markers.claim(column, value);
 			return this;
 		}
 
@@ -148,19 +149,17 @@ public interface LiteralBuilder {
 	}
 
 	/** The role of each column of a head, in the order of the columns. */
+	@RequiredArgsConstructor
 	final class Markers {
+		private final String relation;
 		private final List<Role> roles = new ArrayList<>();
 
-		private void claim(Unifiable<?> value) {
-			roles.add(Role.claimed(value));
+		private void claim(String column, Unifiable<?> value) {
+			roles.add(Role.claimed(relation, column, value));
 		}
 
 		private boolean isAggregate() {
 			return roles.stream().anyMatch(role -> role.aggregation().isPresent());
-		}
-
-		private List<Boolean> ignored() {
-			return roles.stream().map(Role::isIgnored).collect(Collectors.toList());
 		}
 	}
 
@@ -231,7 +230,7 @@ public interface LiteralBuilder {
 
 		/** The head without the projected columns, if any member carries a marker. */
 		private Optional<Projection.Kept> kept() {
-			return Projection.kept(namespace, name, columns, values, markers.ignored());
+			return Projection.kept(namespace, name, columns, values, markers.roles);
 		}
 	}
 }

@@ -6,6 +6,7 @@ package org.clauseway.pldb.relations.literals;
 import static org.clauseway.logic.constraints.Constraints.unify;
 import static org.clauseway.logic.unification.terms.LVal.lval;
 
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -70,8 +71,8 @@ final class Grouping implements Goal {
 		String headNames = head.stream().map(Property::getName).collect(Collectors.joining(","));
 		// each result column is named by its aggregation, as in queued[isbn,min(id)], so a
 		// minimum and a maximum over one column are two relations with a table each
-		this.relation = RelationN.of(namespace, aggregated.getRelation().getName() + "[" + headNames + "]",
-				head.toArray(new Property<?>[0]));
+		this.relation = RelationN.of(namespace, aggregated.getRelation().getName() + "[" + headNames
+				+ Role.present(Arrays.asList(columns), roles) + "]", head.toArray(new Property<?>[0]));
 	}
 
 	/** The generated relation: the full relation's name with the head it is aggregated to. */

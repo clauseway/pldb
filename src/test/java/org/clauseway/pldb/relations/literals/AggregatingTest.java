@@ -7,6 +7,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.clauseway.logic.goals.Goal.defer;
 import static org.clauseway.logic.nogoods.Exclusion.exclude;
+import static org.clauseway.logic.unification.structures.LOption.none;
+import static org.clauseway.logic.unification.structures.LOption.some;
 import static org.clauseway.logic.unification.terms.LVal.lval;
 import static org.clauseway.logic.unification.terms.LVar.lvar;
 import static org.clauseway.pldb.relations.Aggregating.aggregating;
@@ -420,6 +422,68 @@ public class AggregatingTest {
 		assertThat(rows(fee(fees, ignored(), ignored(), sumDouble(rates)), rates)).containsExactly("{({4.5})}");
 		assertThat(rows(fee(fees, ignored(), ignored(), mean(average)), average)).containsExactly("{({1.5})}");
 		assertThat(rows(fee(AnswerStore.empty(), ignored(), ignored(), mean(average)), average)).isEmpty();
+	}
+
+	private static External<?> copy(AnswerSource db, Unifiable<String> isbn, Unifiable<Integer> number,
+			Unifiable<LOption<String>> room) {
+		return Literal.relation(AggregatingTest.class, "copy")
+				.arg("isbn", isbn)
+				.arg("number", number)
+				.arg("room", room)
+				.from(db);
+	}
+
+	// "dune" has one copy in a room and one in none; "emma" has two in two rooms and one in none
+	private static AnswerStore copies() {
+		return AnswerStore.empty().asserting(
+				copy(null, lval("dune"), lval(1), some(lval("north"))),
+				copy(null, lval("dune"), lval(2), none()),
+				copy(null, lval("emma"), lval(3), some(lval("north"))),
+				copy(null, lval("emma"), lval(4), some(lval("south"))),
+				copy(null, lval("emma"), lval(5), none()));
+	}
+
+	@Test(timeout = 5000)
+	public void noneInAColumnIsAGroupColumnWithAValue() {
+		Unifiable<String> isbn = lvar();
+		Unifiable<Long> copies = lvar();
+
+		assertThat(rows(copy(copies(), isbn, count(copies), none()), isbn, copies))
+				.containsExactly("{({dune}, {1})}", "{({emma}, {1})}");
+	}
+
+	@Test(timeout = 5000)
+	public void someOfIgnoredKeepsTheRowsWithAValueAndIsNoGroupColumn() {
+		Unifiable<String> isbn = lvar();
+		Unifiable<Long> copies = lvar();
+
+		// "emma" is one group of two copies, not a group per room
+		assertThat(rows(copy(copies(), isbn, count(copies), some(ignored())), isbn, copies))
+				.containsExactly("{({dune}, {1})}", "{({emma}, {2})}");
+	}
+
+	@Test(timeout = 5000)
+	public void someOfIgnoredAndIgnoredInOneColumnAreTwoCalls() {
+		AnswerStore db = copies();
+		Unifiable<String> isbn = lvar();
+		Unifiable<Long> shelved = lvar();
+		Unifiable<Long> all = lvar();
+
+		assertThat(rows(copy(db, isbn, count(shelved), some(ignored()))
+				.and(copy(db, isbn, count(all), ignored())), isbn, shelved, all))
+				.containsExactly("{({dune}, {1}, {2})}", "{({emma}, {2}, {3})}");
+	}
+
+	@Test
+	public void anAggregationMarkerInsideSomeRefuses() {
+		Unifiable<String> isbn = lvar();
+		Unifiable<String> last = lvar();
+
+		assertThatThrownBy(() -> copy(copies(), isbn, ignored(), some(max(last))))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("copy")
+				.hasMessageContaining("column 'room'")
+				.hasMessageContaining("an aggregation marker inside some");
 	}
 
 	@Test

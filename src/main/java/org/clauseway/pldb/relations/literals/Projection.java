@@ -60,12 +60,12 @@ final class Projection {
 
 	/** The head without the projected columns; empty when nothing is projected and the full literal is the literal. */
 	static Optional<Kept> kept(String namespace, String name, List<Property<?>> columns, List<Unifiable<?>> values,
-			List<Boolean> projectedHere) {
+			List<Role> roles) {
 		List<Property<?>> keptColumns = new ArrayList<>();
 		List<Unifiable<?>> keptValues = new ArrayList<>();
 		StringBuilder keptNames = new StringBuilder();
 		for (int i = 0; i < values.size(); i++) {
-			if (projectedHere.get(i)) {
+			if (roles.get(i).isIgnored()) {
 				if (columns.get(i).isGround()) {
 					throw new IllegalStateException("relation '" + name + "': column '"
 							+ columns.get(i).getName() + "' is ground — an input cannot be projected away");
@@ -80,7 +80,8 @@ final class Projection {
 			return Optional.empty();
 		}
 		return Optional.of(new Kept(
-				RelationN.of(namespace, name + "[" + keptNames + "]", keptColumns.toArray(new Property<?>[0])),
+				RelationN.of(namespace, name + "[" + keptNames + Role.present(columns, roles) + "]",
+						keptColumns.toArray(new Property<?>[0])),
 				Array.ofAll(keptValues)));
 	}
 }
