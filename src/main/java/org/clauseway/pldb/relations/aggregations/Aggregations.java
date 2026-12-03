@@ -29,9 +29,18 @@ public final class Aggregations {
 				Collectors.maxBy(Comparator.<T> naturalOrder()), Optional::get));
 	}
 
-	/** The number of rows in the group. */
-	public static <T> Aggregation<T, Long> count() {
-		return shipped("count", Collectors.counting());
+	/**
+	 * The number of rows in the group, as an int. A count has a name for
+	 * each type it gives, as a sum has: the caller compares it with a
+	 * number of that type. A count that leaves its type refuses.
+	 */
+	public static <T> Aggregation<T, Integer> countInt() {
+		return shipped("countInt", Collectors.collectingAndThen(Collectors.counting(), Math::toIntExact));
+	}
+
+	/** The number of rows in the group, as a long. */
+	public static <T> Aggregation<T, Long> countLong() {
+		return shipped("countLong", Collectors.counting());
 	}
 
 	/** The sum of a group of ints. The addition is exact, so a sum that leaves its type refuses. */

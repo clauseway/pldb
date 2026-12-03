@@ -12,7 +12,8 @@ import static org.clauseway.logic.unification.structures.LOption.some;
 import static org.clauseway.logic.unification.terms.LVal.lval;
 import static org.clauseway.logic.unification.terms.LVar.lvar;
 import static org.clauseway.pldb.relations.markers.Aggregating.aggregating;
-import static org.clauseway.pldb.relations.markers.Aggregating.count;
+import static org.clauseway.pldb.relations.markers.Aggregating.countInt;
+import static org.clauseway.pldb.relations.markers.Aggregating.countLong;
 import static org.clauseway.pldb.relations.markers.Aggregating.max;
 import static org.clauseway.pldb.relations.markers.Aggregating.mean;
 import static org.clauseway.pldb.relations.markers.Aggregating.min;
@@ -207,7 +208,7 @@ public class AggregatingTest {
 		Unifiable<String> isbn = lvar();
 		Unifiable<Long> reservations = lvar();
 
-		assertThat(rows(queued(db(), count(reservations), isbn, ignored()), isbn, reservations))
+		assertThat(rows(queued(db(), countLong(reservations), isbn, ignored()), isbn, reservations))
 				.containsExactly("{({dune}, {3})}", "{({emma}, {1})}");
 	}
 
@@ -226,7 +227,7 @@ public class AggregatingTest {
 		Unifiable<String> isbn = lvar();
 		Unifiable<Long> reservations = lvar();
 
-		assertThat(rows(repeated(db(), count(reservations), isbn, ignored()), isbn, reservations))
+		assertThat(rows(repeated(db(), countLong(reservations), isbn, ignored()), isbn, reservations))
 				.containsExactly("{({dune}, {3})}", "{({emma}, {1})}");
 	}
 
@@ -238,7 +239,7 @@ public class AggregatingTest {
 
 		assertThat(rows(queued(db(), min(id), lval("ulysses"), ignored()), id)).isEmpty();
 		assertThat(rows(queued(db(), max(id), lval("ulysses"), ignored()), id)).isEmpty();
-		assertThat(rows(queued(db(), count(reservations), lval("ulysses"), ignored()), reservations)).isEmpty();
+		assertThat(rows(queued(db(), countLong(reservations), lval("ulysses"), ignored()), reservations)).isEmpty();
 		assertThat(rows(queued(db(), ignored(), lval("ulysses"), sumInt(members)), members)).isEmpty();
 	}
 
@@ -246,9 +247,9 @@ public class AggregatingTest {
 	public void aCallWithNoGroupColumnIsOneGroupOverTheWholeRelation() {
 		Unifiable<Long> reservations = lvar();
 
-		assertThat(rows(queued(db(), count(reservations), ignored(), ignored()), reservations))
+		assertThat(rows(queued(db(), countLong(reservations), ignored(), ignored()), reservations))
 				.containsExactly("{({4})}");
-		assertThat(rows(queued(AnswerStore.empty(), count(reservations), ignored(), ignored()), reservations))
+		assertThat(rows(queued(AnswerStore.empty(), countLong(reservations), ignored(), ignored()), reservations))
 				.isEmpty();
 	}
 
@@ -257,9 +258,9 @@ public class AggregatingTest {
 		AnswerStore db = db();
 		Unifiable<LOption<Long>> reservations = lvar();
 
-		assertThat(rows(Literal.<Long> option(n -> queued(db, count(n), lval("dune"), ignored()), reservations),
+		assertThat(rows(Literal.<Long> option(n -> queued(db, countLong(n), lval("dune"), ignored()), reservations),
 				reservations)).containsExactly("{({Some({3})})}");
-		assertThat(rows(Literal.<Long> option(n -> queued(db, count(n), lval("ulysses"), ignored()), reservations),
+		assertThat(rows(Literal.<Long> option(n -> queued(db, countLong(n), lval("ulysses"), ignored()), reservations),
 				reservations)).containsExactly("{({None})}");
 	}
 
@@ -268,7 +269,7 @@ public class AggregatingTest {
 		AnswerStore none = AnswerStore.empty();
 		Unifiable<LOption<Long>> reservations = lvar();
 
-		assertThat(rows(Literal.<Long> option(n -> queued(none, count(n), ignored(), ignored()), reservations),
+		assertThat(rows(Literal.<Long> option(n -> queued(none, countLong(n), ignored(), ignored()), reservations),
 				reservations)).containsExactly("{({None})}");
 	}
 
@@ -277,9 +278,9 @@ public class AggregatingTest {
 		AnswerStore db = db();
 		Unifiable<Boolean> reserved = lvar();
 
-		assertThat(rows(Literal.flag(queued(db, count(ignored()), lval("dune"), ignored()), reserved), reserved))
+		assertThat(rows(Literal.flag(queued(db, countLong(ignored()), lval("dune"), ignored()), reserved), reserved))
 				.containsExactly("{({true})}");
-		assertThat(rows(Literal.flag(queued(db, count(ignored()), lval("ulysses"), ignored()), reserved), reserved))
+		assertThat(rows(Literal.flag(queued(db, countLong(ignored()), lval("ulysses"), ignored()), reserved), reserved))
 				.containsExactly("{({false})}");
 	}
 
@@ -351,7 +352,7 @@ public class AggregatingTest {
 		return Literal.relation(AggregatingTest.class, "tally")
 				.arg("x", x)
 				.arg("n", n)
-				.solving(x.unifies(1).and(defer(() -> tally(count(n), ignored()))));
+				.solving(x.unifies(1).and(defer(() -> tally(countLong(n), ignored()))));
 	}
 
 	@Test(timeout = 8000)
@@ -362,7 +363,7 @@ public class AggregatingTest {
 		assertThatThrownBy(() -> rows(tally(x, n), x, n))
 				.isInstanceOf(IllegalStateException.class)
 				.hasMessageContaining("blocked at unsealed")
-				.hasMessageContaining("tally[count(x)]")
+				.hasMessageContaining("tally[countLong(x)]")
 				.hasMessageContaining("aggregation over tally");
 	}
 
@@ -458,7 +459,7 @@ public class AggregatingTest {
 		Unifiable<String> isbn = lvar();
 		Unifiable<Long> copies = lvar();
 
-		assertThat(rows(copy(copies(), isbn, count(copies), none()), isbn, copies))
+		assertThat(rows(copy(copies(), isbn, countLong(copies), none()), isbn, copies))
 				.containsExactly("{({dune}, {1})}", "{({emma}, {1})}");
 	}
 
@@ -468,7 +469,7 @@ public class AggregatingTest {
 		Unifiable<Long> copies = lvar();
 
 		// "emma" is one group of two copies, not a group per room
-		assertThat(rows(copy(copies(), isbn, count(copies), some(ignored())), isbn, copies))
+		assertThat(rows(copy(copies(), isbn, countLong(copies), some(ignored())), isbn, copies))
 				.containsExactly("{({dune}, {1})}", "{({emma}, {2})}");
 	}
 
@@ -479,8 +480,8 @@ public class AggregatingTest {
 		Unifiable<Long> shelved = lvar();
 		Unifiable<Long> all = lvar();
 
-		assertThat(rows(copy(db, isbn, count(shelved), some(ignored()))
-				.and(copy(db, isbn, count(all), ignored())), isbn, shelved, all))
+		assertThat(rows(copy(db, isbn, countLong(shelved), some(ignored()))
+				.and(copy(db, isbn, countLong(all), ignored())), isbn, shelved, all))
 				.containsExactly("{({dune}, {1}, {2})}", "{({emma}, {2}, {3})}");
 	}
 
@@ -519,8 +520,8 @@ public class AggregatingTest {
 		Unifiable<Long> ports = lvar();
 
 		// the two ports cost 5 and 9; their count is a fact about both and costs nothing
-		assertThat(costs(fare(count(ports)), ports)).containsExactly("2 at 0");
-		assertThat(costs(COST.factor(3L).and(fare(count(ports))), ports)).containsExactly("2 at 3");
+		assertThat(costs(fare(countLong(ports)), ports)).containsExactly("2 at 0");
+		assertThat(costs(COST.factor(3L).and(fare(countLong(ports))), ports)).containsExactly("2 at 3");
 	}
 
 	/** One relation whose amount column the caller types. */
@@ -580,6 +581,21 @@ public class AggregatingTest {
 				.hasMessageContaining("java.lang.Integer");
 	}
 
+	@Test(timeout = 5000)
+	public void aCountHasTheTypeItsCallerAsksFor() {
+		Unifiable<Integer> ints = lvar();
+		Unifiable<Long> longs = lvar();
+
+		assertThat(Query.of(queued(db(), countInt(ints), lval("dune"), ignored())).solve(ints)
+				.<Object> map(solution -> solution.get())
+				.collect(Collectors.toList())).containsExactly(3);
+		assertThat(Query.of(queued(db(), countLong(longs), lval("dune"), ignored())).solve(longs)
+				.<Object> map(solution -> solution.get())
+				.collect(Collectors.toList())).containsExactly(3L);
+		assertThat(queued(db(), countInt(ints), lval("dune"), ignored()).getRelation())
+				.isNotEqualTo(queued(db(), countLong(longs), lval("dune"), ignored()).getRelation());
+	}
+
 	@Test
 	public void sumsOfTwoTypesOverOneColumnAreTwoRelations() {
 		// a table is kept per relation: with one relation for all, the sum asked second would be
@@ -600,7 +616,7 @@ public class AggregatingTest {
 
 		assertThatThrownBy(() -> Literal.relation(AggregatingTest.class, "lookup")
 				.arg("key", ignored()).ground()
-				.arg("found", count(reservations))
+				.arg("found", countLong(reservations))
 				.from(db()))
 				.isInstanceOf(IllegalStateException.class)
 				.hasMessageContaining("column 'key' is ground — an input cannot be projected away");
