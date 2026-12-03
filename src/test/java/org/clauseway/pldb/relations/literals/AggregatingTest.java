@@ -571,6 +571,20 @@ public class AggregatingTest {
 	}
 
 	@Test
+	public void twoLiteralsFromOneNamedRelationHaveTheirOwnColumns() {
+		LiteralBuilder named = Literal.relation(AggregatingTest.class, "reservation");
+		Unifiable<Integer> first = lvar();
+
+		Literal<?> projected = named.arg("id", ignored()).arg("isbn", lval("dune")).arg("member", ignored())
+				.from(db());
+		Literal<?> aggregated = named.arg("id", min(first)).arg("isbn", lvar()).arg("member", ignored())
+				.from(db());
+
+		assertThat(projected.getRelation().getName()).isEqualTo("reservation[isbn]");
+		assertThat(aggregated.getRelation().getName()).isEqualTo("reservation[min(id),isbn]");
+	}
+
+	@Test
 	public void anAggregatedCallIsNotAFact() {
 		Unifiable<Integer> first = lvar();
 

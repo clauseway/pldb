@@ -8,6 +8,7 @@ import java.math.BigInteger;
 import java.util.HashMap;
 import java.util.Map;
 import org.clauseway.logic.unification.terms.Unifiable;
+import org.clauseway.pldb.relations.Owner;
 import org.clauseway.pldb.relations.literals.Literal;
 import org.clauseway.pldb.relations.Property;
 import org.clauseway.pldb.relations.Relation;
@@ -69,7 +70,7 @@ public final class Codecs {
 				continue;
 			}
 			Codec.Arg<?> marker = (Codec.Arg<?>) args.get(i);
-			marker.claim();
+			marker.claim(new Owner("codec of " + relation.getName() + "." + columns[i].getName()));
 			Codec<?> codec = marker.getCodec();
 			Map<String, Codec<?>> perColumn = byColumn.computeIfAbsent(relation.getName(), name -> new HashMap<>());
 			if (perColumn.putIfAbsent(columns[i].getName(), codec) != null) {

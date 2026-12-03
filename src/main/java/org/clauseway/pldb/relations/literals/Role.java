@@ -11,6 +11,7 @@ import org.clauseway.logic.unification.terms.Term;
 import org.clauseway.logic.unification.terms.Unifiable;
 import org.clauseway.pldb.relations.Aggregating;
 import org.clauseway.pldb.relations.Ignored;
+import org.clauseway.pldb.relations.Owner;
 import org.clauseway.pldb.relations.Property;
 
 /**
@@ -28,30 +29,45 @@ import org.clauseway.pldb.relations.Property;
 abstract class Role {
 
 	/**
-	 * The role of the relation's column that holds the value. The markers in it are claimed: the
-	 * first head a marker appears in owns it, and in a later head it is the plain variable it
-	 * delegates to, so its column there is a group column.
+	 * The markers in the value of the relation's column are claimed for the owner. The first
+	 * owner a marker is written for keeps it: a later claim changes nothing.
 	 */
-	static Role claimed(String relation, String column, Unifiable<?> value) {
+	static void claim(Owner owner, String relation, String column, Unifiable<?> value) {
 		if (extractFromSome(value).filter(Aggregating.class::isInstance).isPresent()) {
 			throw new IllegalStateException("relation '" + relation + "': column '" + column
 					+ "' holds an aggregation marker inside some — an aggregation over the values"
 					+ " of an optional column is not built");
 		}
-		Optional<Aggregating<?, ?>> aggregating = Optional.of(value)
-				.filter(Aggregating.class::isInstance)
-				.<Aggregating<?, ?>> map(Aggregating.class::cast)
-				.filter(Aggregating::claim);
+		asAggregating(value)
+				.filter(aggregating -> aggregating.claim(owner))
+				.flatMap(aggregating -> asIgnored(aggregating.getResult()))
+				.ifPresent(result -> result.claim(owner));
+		asIgnored(value).ifPresent(ignored -> ignored.claim(owner));
+	}
+
+	/**
+	 * The role of the column that holds the value, in the literal of this owner. A marker of
+	 * another owner is the plain variable it delegates to, so its column is a group column.
+	 */
+	static Role of(Owner owner, Unifiable<?> value) {
+		Optional<Aggregating<?, ?>> aggregating = asAggregating(value)
+				.filter(marker -> marker.isOwnedBy(owner));
 		if (aggregating.isPresent()) {
 			boolean unread = asIgnored(aggregating.get().getResult())
-					.map(Ignored::claim)
-					.orElse(false);
+					.filter(result -> result.isOwnedBy(owner))
+					.isPresent();
 			return unread ? new IgnoredColumn() : new AggregatedColumn(aggregating.get());
 		}
-		if (!asIgnored(value).map(Ignored::claim).orElse(false)) {
+		if (!asIgnored(value).filter(ignored -> ignored.isOwnedBy(owner)).isPresent()) {
 			return new GroupColumn(value);
 		}
 		return value instanceof Ignored ? new IgnoredColumn() : new ValuedOnly();
+	}
+
+	private static Optional<Aggregating<?, ?>> asAggregating(Unifiable<?> value) {
+		return Optional.of(value)
+				.filter(Aggregating.class::isInstance)
+				.<Aggregating<?, ?>> map(Aggregating.class::cast);
 	}
 
 	/** The projection marker at the arg, or one level inside a some(): present, don't care. */

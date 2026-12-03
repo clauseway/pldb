@@ -36,7 +36,7 @@ public interface LiteralBuilder {
 
 	/** The relation named, its row not yet given. */
 	static LiteralBuilder of(String namespace, String name) {
-		return new Named(GeneratedHead.builder(namespace, name));
+		return new Named(namespace, name);
 	}
 
 	/** An anonymous row on its literal: another column, a flag on the last one named, or the backend. */
@@ -76,10 +76,12 @@ public interface LiteralBuilder {
 	 */
 	@RequiredArgsConstructor
 	final class Named implements LiteralBuilder {
-		private final GeneratedHead.Builder head;
+		private final String namespace;
+		private final String name;
 
 		@Override
 		public <T extends Schema<?>> Backend<T> schema(T row) {
+			GeneratedHead.Builder head = GeneratedHead.builder(namespace, name);
 			Iterator<? extends Unifiable<?>> keys = row.keys().iterator();
 			row.columns().forEach(column -> head.claim(column.getName(), keys.next()));
 			return new Builder<>(head, row);
@@ -87,7 +89,7 @@ public interface LiteralBuilder {
 
 		@Override
 		public Columns arg(String column, Unifiable<?> value) {
-			return new Inline(head, column, value);
+			return new Inline(GeneratedHead.builder(namespace, name), column, value);
 		}
 	}
 
