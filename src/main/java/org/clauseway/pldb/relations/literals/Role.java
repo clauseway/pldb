@@ -9,9 +9,9 @@ import org.clauseway.logic.unification.MiniKanren;
 import org.clauseway.logic.unification.structures.LOption;
 import org.clauseway.logic.unification.terms.Term;
 import org.clauseway.logic.unification.terms.Unifiable;
-import org.clauseway.pldb.relations.Aggregating;
-import org.clauseway.pldb.relations.Ignored;
-import org.clauseway.pldb.relations.Owner;
+import org.clauseway.pldb.relations.markers.Aggregating;
+import org.clauseway.pldb.relations.markers.Ignored;
+import org.clauseway.pldb.relations.markers.Owner;
 import org.clauseway.pldb.relations.Property;
 
 /**

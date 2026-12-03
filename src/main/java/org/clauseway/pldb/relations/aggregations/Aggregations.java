@@ -1,4 +1,4 @@
-package org.clauseway.pldb.relations;
+package org.clauseway.pldb.relations.aggregations;
 
 // ABOUTME: The aggregations a call can ask for by name, and the door for one of the caller's own
 // ABOUTME: over any type a column holds.

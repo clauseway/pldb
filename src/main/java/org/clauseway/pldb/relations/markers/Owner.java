@@ -1,4 +1,4 @@
-package org.clauseway.pldb.relations;
+package org.clauseway.pldb.relations.markers;
 
 // ABOUTME: The one consumer a marker variable belongs to: a literal being written, or a codec
 // ABOUTME: registration. Two owners are never equal.

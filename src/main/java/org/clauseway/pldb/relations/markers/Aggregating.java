@@ -1,9 +1,11 @@
-package org.clauseway.pldb.relations;
+package org.clauseway.pldb.relations.markers;
 
 // ABOUTME: The aggregation marker: a column that holds one is aggregated over the rows of its
 // ABOUTME: relation, grouped by the columns that hold a variable or a value.
 
 import lombok.Getter;
+import org.clauseway.pldb.relations.aggregations.Aggregation;
+import org.clauseway.pldb.relations.aggregations.Aggregations;
 import org.clauseway.logic.unification.terms.Unifiable;
 
 /**

@@ -1,4 +1,4 @@
-package org.clauseway.pldb.relations;
+package org.clauseway.pldb.relations.aggregations;
 
 // ABOUTME: An aggregation: many values of one column made into one value, known by its namespace
 // ABOUTME: and name, and computed in memory by a collector.

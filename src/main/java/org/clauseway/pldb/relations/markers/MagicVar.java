@@ -1,4 +1,4 @@
-package org.clauseway.pldb.relations;
+package org.clauseway.pldb.relations.markers;
 
 // ABOUTME: The marker-variable base: a fresh lvar in every respect except to the
 // ABOUTME: ONE consumer that recognizes the wrapper and reads its payload.

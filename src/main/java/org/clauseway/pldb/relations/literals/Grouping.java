@@ -26,7 +26,7 @@ import org.clauseway.logic.solving.Answer;
 import org.clauseway.logic.unification.terms.Reified;
 import org.clauseway.logic.unification.terms.Term;
 import org.clauseway.logic.unification.terms.Unifiable;
-import org.clauseway.pldb.relations.Aggregating;
+import org.clauseway.pldb.relations.markers.Aggregating;
 import org.clauseway.pldb.relations.Answers;
 import org.clauseway.pldb.relations.Relation;
 
