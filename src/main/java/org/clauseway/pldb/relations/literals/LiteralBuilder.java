@@ -6,7 +6,6 @@ package org.clauseway.pldb.relations.literals;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
-import java.util.function.BiFunction;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.clauseway.logic.goals.Goal;
@@ -156,41 +155,41 @@ public interface LiteralBuilder {
 		public External<S> from(AnswerSource source) {
 			return marked(new SourceLiteral<>(relation(), Array.ofAll(schema.keys()), schema, source),
 					full -> full,
-					(head, full) -> new ProjectedExternal<>(head.relation, head.args, schema, full),
-					(head, grouping) -> new AggregatedExternal<>(head.relation, head.args, schema, grouping));
+					(head, full, body) -> new GeneratedExternal<>(head, schema, full, body));
 		}
 
 		@Override
 		public External<S> produced(AnswerProducer producer) {
 			return marked(new ProducerLiteral<>(relation(), Array.ofAll(schema.keys()), schema, producer),
 					full -> full,
-					(head, full) -> new ProjectedExternal<>(head.relation, head.args, schema, full),
-					(head, grouping) -> new AggregatedExternal<>(head.relation, head.args, schema, grouping));
+					(head, full, body) -> new GeneratedExternal<>(head, schema, full, body));
 		}
 
 		@Override
 		public Literal<S> solving(Goal body) {
 			return marked(new RuleLiteral<>(relation(), Array.ofAll(schema.keys()), schema, body),
 					full -> full,
-					(head, full) -> new RuleLiteral<>(head.relation, head.args, schema, full),
-					(head, grouping) -> new RuleLiteral<>(head.relation, head.args, schema, grouping));
+					(head, full, generated) -> new RuleLiteral<>(head.relation, head.args, schema, generated));
 		}
 
 		/**
 		 * What the call is, by the markers its head claimed: the full literal
-		 * with none; the projecting literal with ignored() alone; the
-		 * aggregating literal with any aggregation marker, which handles the
+		 * with none, and otherwise a call of a generated rule. With ignored()
+		 * alone the rule's body is the full literal, the projecting literal;
+		 * with any aggregation marker the body waits for the full relation
+		 * and aggregates it, the aggregating literal, which handles the
 		 * ignored() columns of the same call itself.
 		 */
-		private <F extends Literal<S>, L> L marked(F full,
-				Function<F, L> plain,
-				BiFunction<GeneratedHead, F, L> projecting,
-				BiFunction<GeneratedHead, Grouping, L> aggregating) {
+		private <F extends Literal<S>, L> L marked(F full, Function<F, L> plain, Generated<F, L> generated) {
 			return head.build(schema)
-					.map(generated -> generated.aggregated
-							? aggregating.apply(generated, new Grouping(full, generated))
-							: projecting.apply(generated, full))
+					.map(generatedHead -> generated.literal(generatedHead, full,
+							generatedHead.aggregated ? new Grouping(full, generatedHead) : full))
 					.orElseGet(() -> plain.apply(full));
+		}
+
+		/** The literal a call with markers becomes: a call of the generated rule with this head and this body. */
+		private interface Generated<F, L> {
+			L literal(GeneratedHead head, F full, Goal body);
 		}
 
 		private Relation relation() {

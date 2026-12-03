@@ -29,6 +29,7 @@ import java.util.stream.Collectors;
 import org.clauseway.functional.algebra.Semirings;
 import org.clauseway.functional.tuples.Tuple;
 import org.clauseway.logic.goals.Goal;
+import org.clauseway.logic.goals.Knowledge;
 import org.clauseway.logic.solving.Answer;
 import org.clauseway.logic.solving.Call;
 import org.clauseway.logic.solving.Measure;
@@ -582,6 +583,15 @@ public class AggregatingTest {
 
 		assertThat(projected.getRelation().getName()).isEqualTo("reservation[isbn]");
 		assertThat(aggregated.getRelation().getName()).isEqualTo("reservation[min(id),isbn]");
+	}
+
+	@Test
+	public void anAggregatedCallOverASourcePricesAsTheFullLiteral() {
+		Unifiable<Integer> first = lvar();
+
+		assertThat(reservation(db(), min(first), lval("dune"), ignored()).answers(Knowledge.empty()))
+				.isEqualTo(reservation(db(), lvar(), lval("dune"), lvar()).answers(Knowledge.empty()))
+				.isLessThan(Long.MAX_VALUE);
 	}
 
 	@Test
