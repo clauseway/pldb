@@ -72,6 +72,38 @@ final class GeneratedHead {
 				return Optional.empty();
 			}
 			List<Property<?>> columns = schema.columns();
+			verifyNoGroundIgnoredColumns(columns);
+			List<Unifiable<?>> headArguments = roles.stream()
+					.map(Role::headArgument)
+					.filter(Optional::isPresent)
+					.map(Optional::get)
+					.collect(Collectors.toList());
+			return Optional.of(new GeneratedHead(
+					RelationN.of(namespace, getName(columns), getHeadColumns(columns)),
+					Array.ofAll(headArguments),
+					roles.stream().anyMatch(role -> role.aggregation().isPresent()),
+					roles));
+		}
+
+		private String getName(List<Property<?>> columns) {
+			return name + "[" +
+					IntStream.range(0, columns.size())
+							.mapToObj(position -> roles.get(position).named(columns.get(position)))
+							.filter(Optional::isPresent)
+							.map(Optional::get)
+							.collect(Collectors.joining(",")) +
+					"]";
+		}
+
+		private Property<?>[] getHeadColumns(List<Property<?>> columns) {
+			return IntStream.range(0, columns.size())
+					.mapToObj(position -> roles.get(position).headColumn(columns.get(position)))
+					.filter(Optional::isPresent)
+					.map(Optional::get)
+					.toArray(Property<?>[]::new);
+		}
+
+		private void verifyNoGroundIgnoredColumns(List<Property<?>> columns) {
 			IntStream.range(0, columns.size())
 					.filter(position -> columns.get(position).isGround())
 					.filter(position -> !roles.get(position).headArgument().isPresent())
@@ -81,26 +113,6 @@ final class GeneratedHead {
 						throw new IllegalStateException("relation '" + name + "': column '" + column
 								+ "' is ground — an input cannot be projected away");
 					});
-			Property<?>[] headColumns = IntStream.range(0, columns.size())
-					.mapToObj(position -> roles.get(position).headColumn(columns.get(position)))
-					.filter(Optional::isPresent)
-					.map(Optional::get)
-					.toArray(Property<?>[]::new);
-			String names = IntStream.range(0, columns.size())
-					.mapToObj(position -> roles.get(position).named(columns.get(position)))
-					.filter(Optional::isPresent)
-					.map(Optional::get)
-					.collect(Collectors.joining(","));
-			List<Unifiable<?>> headArguments = roles.stream()
-					.map(Role::headArgument)
-					.filter(Optional::isPresent)
-					.map(Optional::get)
-					.collect(Collectors.toList());
-			return Optional.of(new GeneratedHead(
-					RelationN.of(namespace, name + "[" + names + "]", headColumns),
-					Array.ofAll(headArguments),
-					roles.stream().anyMatch(role -> role.aggregation().isPresent()),
-					roles));
 		}
 	}
 }
