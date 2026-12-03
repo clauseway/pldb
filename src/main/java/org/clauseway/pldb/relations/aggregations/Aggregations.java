@@ -6,8 +6,6 @@ package org.clauseway.pldb.relations.aggregations;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.Comparator;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.Optional;
 import java.util.function.BinaryOperator;
 import java.util.stream.Collector;
@@ -36,36 +34,48 @@ public final class Aggregations {
 		return shipped("count", Collectors.counting());
 	}
 
+	/** The sum of a group of ints. The addition is exact, so a sum that leaves its type refuses. */
+	public static Aggregation<Integer, Integer> sumInt() {
+		return sum("sumInt", Integer.class, Arithmetic.INTS::plus);
+	}
+
+	/** The sum of a group of longs. The addition is exact, so a sum that leaves its type refuses. */
+	public static Aggregation<Long, Long> sumLong() {
+		return sum("sumLong", Long.class, Arithmetic.LONGS::plus);
+	}
+
+	/** The sum of a group of doubles. */
+	public static Aggregation<Double, Double> sumDouble() {
+		return sum("sumDouble", Double.class, Double::sum);
+	}
+
+	public static Aggregation<BigInteger, BigInteger> sumBigInteger() {
+		return sum("sumBigInteger", BigInteger.class, Arithmetic.BIG_INTEGERS::plus);
+	}
+
+	/** The sum of a group of decimals, in the engine's one form for a value: without the zeros at its end. */
+	public static Aggregation<BigDecimal, BigDecimal> sumBigDecimal() {
+		return sum("sumBigDecimal", BigDecimal.class, Arithmetic.BIG_DECIMALS::plus);
+	}
+
 	/**
-	 * The sum of the group's values, in the type of the values: one sum
-	 * for every number a column holds, as a database has one. The addition
-	 * is exact, so a sum that leaves its type refuses.
+	 * A sum has a name for each type it adds, so the sums of two types over
+	 * one column are two relations with a table each. A value of another
+	 * type than the sum's refuses: the caller gave the column a type its
+	 * rows do not have.
 	 */
-	public static <T extends Number> Aggregation<T, T> sum() {
-		return shipped("sum", Collectors.collectingAndThen(Collectors.reducing(Aggregations::<T> added), Optional::get));
+	private static <T> Aggregation<T, T> sum(String name, Class<T> type, BinaryOperator<T> plus) {
+		return shipped(name, Collectors.collectingAndThen(
+				Collectors.mapping(value -> typed(name, type, value), Collectors.reducing(plus)),
+				Optional::get));
 	}
 
-	@SuppressWarnings("unchecked")
-	private static <T extends Number> T added(T sum, T value) {
-		return (T) Optional.ofNullable(ADDITIONS.get(value.getClass()))
-				.orElseThrow(() -> new IllegalStateException("sum over " + value.getClass().getName()
-						+ ": a sum adds Integer, Long, Double, BigInteger or BigDecimal"))
-				.apply(sum, value);
-	}
-
-	/** The additions a sum knows, by the type of the values it adds. */
-	private static final Map<Class<?>, BinaryOperator<Object>> ADDITIONS = new HashMap<>();
-
-	static {
-		addition(Integer.class, Arithmetic.INTS::plus);
-		addition(Long.class, Arithmetic.LONGS::plus);
-		addition(BigInteger.class, Arithmetic.BIG_INTEGERS::plus);
-		addition(BigDecimal.class, Arithmetic.BIG_DECIMALS::plus);
-		addition(Double.class, Double::sum);
-	}
-
-	private static <N> void addition(Class<N> type, BinaryOperator<N> plus) {
-		ADDITIONS.put(type, (sum, value) -> plus.apply(type.cast(sum), type.cast(value)));
+	private static <T> T typed(String name, Class<T> type, Object value) {
+		if (!type.isInstance(value)) {
+			throw new IllegalStateException(name + " over " + value.getClass().getName() + ": " + name
+					+ " adds " + type.getName());
+		}
+		return type.cast(value);
 	}
 
 	/** The arithmetic mean of the group's values. */

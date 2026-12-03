@@ -3,6 +3,8 @@ package org.clauseway.pldb.relations.markers;
 // ABOUTME: The aggregation marker: a column that holds one is aggregated over the rows of its
 // ABOUTME: relation, grouped by the columns that hold a variable or a value.
 
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import lombok.Getter;
 import org.clauseway.pldb.relations.aggregations.Aggregation;
 import org.clauseway.pldb.relations.aggregations.Aggregations;
@@ -48,8 +50,24 @@ public final class Aggregating<T, R> extends MagicVar<T> {
 		return aggregating(Aggregations.count(), result);
 	}
 
-	public static <T extends Number> Unifiable<T> sum(Unifiable<T> result) {
-		return aggregating(Aggregations.sum(), result);
+	public static Unifiable<Integer> sumInt(Unifiable<Integer> result) {
+		return aggregating(Aggregations.sumInt(), result);
+	}
+
+	public static Unifiable<Long> sumLong(Unifiable<Long> result) {
+		return aggregating(Aggregations.sumLong(), result);
+	}
+
+	public static Unifiable<Double> sumDouble(Unifiable<Double> result) {
+		return aggregating(Aggregations.sumDouble(), result);
+	}
+
+	public static Unifiable<BigInteger> sumBigInteger(Unifiable<BigInteger> result) {
+		return aggregating(Aggregations.sumBigInteger(), result);
+	}
+
+	public static Unifiable<BigDecimal> sumBigDecimal(Unifiable<BigDecimal> result) {
+		return aggregating(Aggregations.sumBigDecimal(), result);
 	}
 
 	public static <T extends Number> Unifiable<T> mean(Unifiable<Double> result) {
