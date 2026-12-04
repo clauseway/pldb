@@ -3,9 +3,7 @@ package org.clauseway.pldb.relations.literals;
 // ABOUTME: The literal's builder as a chain of staged types: the relation named, then its row — typed, or
 // ABOUTME: anonymous column by column — then the backend. Each step's type offers only what may follow it.
 
-import java.util.ArrayList;
 import java.util.Iterator;
-import java.util.List;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.clauseway.logic.goals.Goal;
@@ -153,21 +151,21 @@ public interface LiteralBuilder {
 
 		@Override
 		public External<S> from(AnswerSource source) {
-			return marked(new SourceLiteral<>(relation(), Array.ofAll(schema.keys()), schema, source),
+			return dispatch(new SourceLiteral<>(relation(), Array.ofAll(schema.keys()), schema, source),
 					full -> full,
 					(head, full, body) -> new GeneratedExternal<>(head, schema, full, body));
 		}
 
 		@Override
 		public External<S> produced(AnswerProducer producer) {
-			return marked(new ProducerLiteral<>(relation(), Array.ofAll(schema.keys()), schema, producer),
+			return dispatch(new ProducerLiteral<>(relation(), Array.ofAll(schema.keys()), schema, producer),
 					full -> full,
 					(head, full, body) -> new GeneratedExternal<>(head, schema, full, body));
 		}
 
 		@Override
 		public Literal<S> solving(Goal body) {
-			return marked(new RuleLiteral<>(relation(), Array.ofAll(schema.keys()), schema, body),
+			return dispatch(new RuleLiteral<>(relation(), Array.ofAll(schema.keys()), schema, body),
 					full -> full,
 					(head, full, generated) -> new RuleLiteral<>(head.relation, head.args, schema, generated));
 		}
@@ -180,7 +178,7 @@ public interface LiteralBuilder {
 		 * and aggregates it, the aggregating literal, which handles the
 		 * ignored() columns of the same call itself.
 		 */
-		private <F extends Literal<S>, L> L marked(F full, Function<F, L> plain, Generated<F, L> generated) {
+		private <F extends Literal<S>, L> L dispatch(F full, Function<F, L> plain, Generated<F, L> generated) {
 			return head.build(schema)
 					.map(generatedHead -> generated.literal(generatedHead, full,
 							generatedHead.aggregated ? new Grouping(full, generatedHead) : full))
