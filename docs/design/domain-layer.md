@@ -172,6 +172,14 @@ A value below `1` may still improve while the table grows. Fiber sealing supplie
 - cardinality estimates;
 - table constraints that treat returned answers as a narrowing domain;
 - explicit labeling when concrete answers are required.
+- markers a call may put in a column in place of a variable or a value:
+  `ignored()` leaves the column out of the call's rows, and an aggregation
+  marker such as `min(x)` or `countInt(n)` aggregates the column over the rows
+  of the relation, grouped by the columns that are left. Such a call is a
+  call of a rule the builder generates, with a table of its own. The
+  aggregation runs in memory over the rows the source gives; sending it to
+  the source as one grouped statement is not built
+  (`docs/notes/an-aggregation-is-a-marker-in-a-column.md`).
 
 The next step is not to invent another query language. It is to put the existing relation operations behind an external-source contract and prove the same relation can run unchanged over PostgreSQL.
 

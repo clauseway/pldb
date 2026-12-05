@@ -1,10 +1,10 @@
-package org.clauseway.pldb.relations;
+package org.clauseway.pldb.relations.markers;
 
 // ABOUTME: The marker-variable base: a fresh lvar in every respect except to the
 // ABOUTME: ONE consumer that recognizes the wrapper and reads its payload.
 
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.clauseway.logic.unification.terms.LVar;
 import org.clauseway.logic.unification.terms.Name;
 import org.clauseway.logic.unification.terms.Unifiable;
@@ -29,7 +29,7 @@ import org.clauseway.logic.unification.terms.Unifiable;
 public abstract class MagicVar<T> implements Unifiable<T> {
 
 	private final Unifiable<T> variable = LVar.lvar();
-	private final AtomicBoolean claimed = new AtomicBoolean();
+	private final AtomicReference<Owner> owner = new AtomicReference<>();
 
 	/**
 	 * One-shot: the FIRST consumer to claim owns the marker — for a
@@ -39,15 +39,20 @@ public abstract class MagicVar<T> implements Unifiable<T> {
 	 * variable it delegates to, so a marker used as a join variable stays
 	 * ONE variable.
 	 */
-	public final boolean claim() {
-		return claimed.compareAndSet(false, true);
+	public final boolean claim(Owner claiming) {
+		return owner.compareAndSet(null, claiming);
+	}
+
+	/** Whether the marker belongs to this owner: asked at any time after the claim, by identity. */
+	public final boolean isOwnedBy(Owner asking) {
+		return owner.get() == asking;
 	}
 
 	/** What this marker is and who should have claimed it, for the refusal when no consumer did. */
 	protected abstract String unclaimed();
 
 	private Unifiable<T> claimedVariable() {
-		if (!claimed.get()) {
+		if (owner.get() == null) {
 			throw new IllegalStateException(variable + " is " + unclaimed());
 		}
 		return variable;

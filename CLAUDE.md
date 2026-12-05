@@ -6,7 +6,7 @@ Java 8, vavr, lombok. Auto-loaded every session — read before changing code.
 
 ## Workflow rules (same as the logic repo)
 
-- TDD; `mvn test` must end `BUILD SUCCESS` (306 tests) before any commit/merge. The
+- TDD; `mvn test` must end `BUILD SUCCESS` (371 tests) before any commit/merge. The
   Postgres tests run under Testcontainers — Docker must be up; H2 covers the rest.
 - Branch per task off `develop`; `git add` explicit paths (never `-A`); a branch lands in
   `develop` through a pull request Tom merges, `develop` lands in `master` the same way
@@ -34,9 +34,13 @@ Java 8, vavr, lombok. Auto-loaded every session — read before changing code.
   as Java reads it, `Query.select(row).stream()` streams the values; `Schema.builder().arg(name,
   x)….build()` is an anonymous row (`Schema<Row>`), each step typed to offer only what
   may follow it. `Property<T>` is a typed column
-  (`indexed()`, `ground()`); `RelationN` the relation value; `Answers` the row algebra;
-  `MagicVar`/`Ignored` are marker variables one consumer recognises and claims; unclaimed, a
-  marker refuses at the first walk.
+  (`indexed()`, `ground()`); `RelationN` the relation value; `Answers` the row algebra.
+- `relations.markers` — what a caller may put in a column besides a variable or a value:
+  `MagicVar` is the base, `Ignored` and `Aggregating` the two markers, `Owner` the one
+  consumer a marker is claimed for; unclaimed, a marker refuses at the first walk.
+- `relations.aggregations` — `Aggregation` (namespace, name, collector) and `Aggregations`
+  (`min`, `max`, `mean`, `bagof`, a count per type, a sum per type from `sumInt` to `sumBigDecimal`,
+  and `of` for the caller's own).
 - `relations.literals` — `Literal.relation(ns, name)` opens a `LiteralBuilder`: `.schema(row)`
   for a typed row, or `.arg(name, x)` chains naming an anonymous row on the literal
   (`Columns`); then `.from(source)` / `.produced(producer)` / `.solving(goal)` (`Backend<S>`).
@@ -62,7 +66,7 @@ Java 8, vavr, lombok. Auto-loaded every session — read before changing code.
 
 ## Landmines
 
-- **Property and Relation identity is VALUE-based (name + flags).** Two
+- **Property and Relation identity is VALUE-based (namespace + name + flags).** Two
   `Property.of("water")` are the same column; a copy-pasted constant silently reads the
   wrong one. See `docs/design/database-ergonomics.md` before touching identity.
 - **The proof kind is chosen by door, checked by type.** `over` wants a
@@ -87,7 +91,8 @@ Java 8, vavr, lombok. Auto-loaded every session — read before changing code.
   `deferred-lookups.md`, `relational-structs.md`, `further-directions.md`.
 - `docs/notes/` — AS-BUILT receipts: `transaction.md` (a write is a claim about the reads
   that justified it), `table-as-the-source.md`, `wire-face.md`, `persist.md`,
-  `pins-stay-off-engine.md`, `namespaced-relations.md`. `TEMPLATE.md` for new ones.
+  `pins-stay-off-engine.md`, `namespaced-relations.md`,
+  `an-aggregation-is-a-marker-in-a-column.md` (the markers a column may hold). `TEMPLATE.md` for new ones.
 - `../logic/docs/method.md` — the design method both repos follow; logic's `CLAUDE.md`
   lists when to open it. Two of its moves apply here most: an implementation is
   finished only when its document graduates in the same change, and a design is tried

@@ -11,13 +11,14 @@ import static org.clauseway.logic.unification.structures.LOption.none;
 import static org.clauseway.logic.unification.structures.LOption.some;
 import static org.clauseway.logic.unification.terms.LVal.lval;
 import static org.clauseway.logic.unification.terms.LVar.lvar;
-import static org.clauseway.pldb.relations.Ignored.ignored;
+import static org.clauseway.pldb.relations.markers.Ignored.ignored;
 
 import org.clauseway.logic.finitedomain.Ints;
 import org.clauseway.logic.goals.Knowledge;
 
 import java.util.List;
 import java.util.stream.Collectors;
+import org.clauseway.functional.tuples.Tuple;
 import org.clauseway.logic.unification.structures.LOption;
 import org.clauseway.logic.unification.terms.Unifiable;
 
@@ -63,6 +64,21 @@ public class IgnoredTest {
 				.and(exclude(tagged(db, absent, some(ignored()))))).solve(absent)
 				.map(Object::toString)
 				.collect(Collectors.toList())).containsExactly("{2}");
+	}
+
+	/** One column ignored whole and the same column ignored where it holds a value are two questions. */
+	@Test(timeout = 5000)
+	public void aMarkerInsideSomeAndABareMarkerInOneColumnAreTwoCalls() {
+		AnswerStore db = AnswerStore.empty().asserting(
+				tagged(null, lval(1), some(lval("core"))),
+				tagged(null, lval(2), none()));
+		Unifiable<Integer> present = lvar();
+		Unifiable<Integer> any = lvar();
+		assertThat(Query.of(tagged(db, present, some(ignored())).and(tagged(db, any, ignored())))
+				.solve(lval(Tuple.of(present, any)))
+				.map(Object::toString)
+				.sorted()
+				.collect(Collectors.toList())).containsExactly("{({1}, {1})}", "{({1}, {2})}");
 	}
 
 	private static AnswerStore db() {

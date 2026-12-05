@@ -6,7 +6,7 @@ package org.clauseway.pldb.transaction;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.clauseway.logic.unification.terms.LVal.lval;
 import static org.clauseway.logic.unification.terms.LVar.lvar;
-import static org.clauseway.pldb.relations.Ignored.ignored;
+import static org.clauseway.pldb.relations.markers.Ignored.ignored;
 
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;

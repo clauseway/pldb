@@ -124,6 +124,34 @@ static Literal availableCopy(AnswerSource db, Unifiable<Integer> copyId) {
 Even `p :- ¬p` is admitted and refused *loudly* — an unstratified
 program becomes a cyclic wait the engine names, not a hang.
 
+A column of a call may hold a marker in place of a variable or a
+value. `ignored()` leaves the column out: the call's rows are the
+other columns, each row once. Under `exclude()` this is "no such row,
+whatever that column holds":
+
+```java
+exclude(loan(db, ignored(), copyId, ignored()))       // no loan of this copy
+```
+
+An aggregation marker aggregates its column over the rows of the
+relation, grouped by the columns that hold a variable or a value:
+
+```java
+Unifiable<Integer> member = lvar();
+Unifiable<Integer> loans = lvar();
+Unifiable<Integer> first = lvar();
+loan(db, countInt(loans), ignored(), member)          // loans per member
+loan(db, min(first), ignored(), lval(7))              // member 7's first loan
+```
+
+`min`, `max`, `mean`, a count per type (`countInt`, `countLong`),
+a sum per type (`sumInt` to `sumBigDecimal`) and `bagof`, the group's
+values as a sorted list, are shipped; `aggregating(Aggregations.of(...), x)`
+takes a `Collector` of your own. A group with no rows gives no row, so
+a count is never zero; `Literal.option` around the call gives the
+`none()` to read as zero. The aggregation runs in memory over the rows
+the source gives.
+
 ## The SQL tier
 
 Schema by convention — relation name = table, property names = columns,
@@ -291,6 +319,9 @@ tests, not documented around.
   engine.
 - `docs/notes/wire-face.md` — the write door over HTTP: premise
   header, stateless verdict, the opaque-token ruling.
+- `docs/notes/an-aggregation-is-a-marker-in-a-column.md` — the
+  aggregation marker as built: its rules, what refuses, what is not
+  built.
 - `docs/notes/persist.md` — a domain write as a partially-bound solve;
   `docs/notes/namespaced-relations.md` — why the class is the
   namespace and the table name stays bare.

@@ -1,4 +1,4 @@
-package org.clauseway.pldb.relations;
+package org.clauseway.pldb.relations.markers;
 
 // ABOUTME: The ignored-column marker: an ∃-projected column stated inline — a real
 // ABOUTME: fresh variable everywhere except the builder, which sees the wrapper.

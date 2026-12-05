@@ -10,7 +10,7 @@ import lombok.RequiredArgsConstructor;
 import org.clauseway.logic.unification.structures.LOption;
 import org.clauseway.logic.unification.terms.LVal;
 import org.clauseway.logic.unification.terms.Unifiable;
-import org.clauseway.pldb.relations.MagicVar;
+import org.clauseway.pldb.relations.markers.MagicVar;
 
 /**
  * How a column's values cross the JDBC boundary: the encoder flattens
