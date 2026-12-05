@@ -1,33 +1,39 @@
 # An aggregation is a marker in a column: the call is grouped by the columns left over
 
-- **status**: partly built — a design conversation (November 29 –
-  December 2 2026); obligations 1 to 4 and 7 are built on branch
-  `aggregating-literal`, the others are not
+- **status**: built for obligations 1 to 9 and graduated (December 3
+  2026), on branch `aggregating-literal`. Obligation 10 is not
+  finished
 - **evidence held**:
-  - **a reading** of `LiteralBuilder`, `Projection`, `RuleLiteral`,
-    `ProjectedExternal`, `Ignored`, `MagicVar`, `GoalProducer`,
-    `TableParkingPropagator`, `Codec.arg` and `withCodec`,
-    `Literal.option` and `Literal.flag`, of logic's `Aggregate`, and of
-    library's `Rules` (`queueHead`, `checkOutDenial`);
-  - **the human's statement** (December 1 2026) that a rule's body can
-    wait for another relation to be complete: it is a wait on the seal
-    of a scope. Not run for an aggregation;
-  - **a test that exists** for the same form of wait:
-    `UnstratifiedNegationTest` (p :- not p is refused with "blocked at
-    unsealed"), and `WeightedRuleLiteralTest` for a minimum folded by
-    the cell;
+  - **tests that pass** (December 3 2026):
+    `relations/literals/AggregatingTest` (37 tests) for obligations 1
+    to 8, and `IgnoredTest` for the projecting literal. Under each
+    obligation below stands the test that is its receipt;
+  - **one application that aggregates**: library's `queueHead` and
+    its loan-limit denial are written with markers, and its 53 tests
+    pass (library branch `pldb-markers-package`). Both calls are over
+    rules and each asks for one group; no application aggregates over
+    a stored relation or reads every group;
+  - **two applications that still pass** on this pldb with one import
+    changed (tutorial 68 tests, cargo 95). They use `ignored()` and no
+    aggregation;
+  - **a reading** (November 29 2026) of logic's `Aggregate` and of
+    library's `Rules` (`queueHead`, `checkOutDenial`), the two rules
+    obligation 9 rewrites;
   - **a web search** for prior art (November 29 2026), read as search
     summaries and documentation pages; the papers were not opened.
-  - **tests that pass** (`AggregatingTest`, December 2 2026) for
-    obligations 1 to 4 and 7, with `min`, `max`, `count` and `sumInt`.
-    They also show that a group column with a value reaches the source
-    in the probe, and that a call for one group is answered from the
-    table of all groups.
-  Everything else is derivation. The examples in this note were not
-  run as written
+  Not held: any measurement.
+  The examples in this note that are not named as a test were not run
+  as written
+- **principal code**: `relations/markers/Aggregating` (the marker),
+  `relations/aggregations/Aggregation` and `Aggregations` (the face),
+  `relations/literals/Role` (what a call asks of a column),
+  `GeneratedHead` (the head of the generated rule), `Grouping` (the
+  body of the aggregating literal), `GeneratedExternal`, and
+  `LiteralBuilder.Builder.dispatch` (the one choice); logic's
+  `Exhaustion.collected(reader, …)` on logic branch `named-exhaustion`
 - **imports**: ignored(), Literal, RuleLiteral, AnswerSource, Measures,
   seal, outside reader, strand refusal. Adopted by the human (December
-  1 2026), to enter the glossary at graduation:
+  1 2026), in the glossary since graduation (section 9):
   - **aggregation**: many values of one column made into one value;
   - **aggregation marker**: the magic variable that asks for an
     aggregation in the column where it stands;
@@ -40,48 +46,89 @@
   - **aggregating literal**: the call of a generated rule whose body
     waits for the full relation and aggregates its rows
 - **obligations**:
-  1. **The basic aggregation.** One marker in a call over a `solving`
-     literal and over a `from` literal; `min` first. Receipt: one row per
-     group, the result in the marker's variable. This is also the
-     first receipt that a generated rule's body waits for the seal of
-     the relation it reads, so it is the cheapest disproof of the
-     mechanism. The choice between the plain, the projecting and the
-     aggregating literal is written once, for every terminal of the
-     builder.
-  2. **The rows an aggregation reads.** A receipt that two rows which
-     differ only in an ignored column are two values for the
-     aggregation (two loans with a fee of 5 sum to 10), and that a
-     count counts the rows of the group.
-  3. **No row for an empty group.** A receipt for every shipped
-     aggregation, and a receipt that `Literal.option` or `Literal.flag`
-     around the call recovers the zero, with and without a group
-     column.
-  4. **A row that does not hold whole.** A row that leaves any column
-     free or only constrained refuses, and the error names the relation
-     and the column. A row that holds only under a condition refuses,
-     and the error names the relation.
-  5. **Several markers.** Two or more markers in one call aggregate
-     over the same groups and give one row per group. Two aggregations
-     of the user's own with different names over one column keep
-     separate rows, and so do two with the same name from two
-     namespaces.
-  6. **Optional columns.** `none()` and `some(ignored())` in an
-     aggregated call, a receipt each. An aggregation marker inside
-     `some` refuses, and the error names the column.
-  7. **An aggregation inside its own recursion.** A receipt that a rule
-     which aggregates over a relation that depends on that rule meets
-     the strand refusal, as p :- not p does, and that the refusal names
-     the aggregation that waits.
-  8. **A weighted query.** A receipt for what a group's row holds in a
-     query that asks for measures; the ruling is that it holds no
-     value.
-  9. **The consumer.** library's `queueHead` and `checkOutDenial`
-     written with markers, library's tests green.
-  10. **The removals**, each its own change after obligation 9:
-      `Aggregate` leaves logic; the `ground()` column marker leaves
-      pldb with the `PatternGuard` change.
-  11. **Graduation.** `domain-layer.md` and the README describe the
-      marker; the glossary takes the adopted terms.
+  1. **The basic aggregation.** Built. One marker in a call over a
+     `solving` literal and over a `from` literal. Receipts:
+     `aMarkerOverARuleGivesOneRowPerGroup`,
+     `aMarkerOverASourceGivesOneRowPerGroup`,
+     `aGroupColumnWithAValueAsksTheSourceForThatGroupOnly`,
+     `aCallForOneGroupIsAnsweredFromTheTableOfAllGroups`. The choice
+     between the plain, the projecting and the aggregating literal is
+     written once, in `dispatch`.
+  2. **The rows an aggregation reads.** Built. Receipts:
+     `rowsThatDifferOnlyInAnIgnoredColumnAreTwoValues`,
+     `aCountCountsTheRowsOfTheGroup`, `aRowAProducerGivesTwiceIsOneRow`.
+  3. **No row for an empty group.** Built. Receipts:
+     `anEmptyGroupGivesNoRow`,
+     `aCallWithNoGroupColumnIsOneGroupOverTheWholeRelation`,
+     `anOptionAroundACallGivesNoneForAnEmptyGroup`,
+     `anOptionAroundACallWithNoGroupColumnGivesNoneOverAnEmptyRelation`,
+     `aFlagAroundACallTellsWhetherTheGroupExists`.
+  4. **A row that does not hold whole.** Built. Receipts:
+     `aRowWithAFreeColumnRefuses`,
+     `aRowWithAColumnThatIsOnlyConstrainedRefuses`,
+     `aRowThatHoldsUnderAConditionRefuses`.
+  5. **Several markers.** Built. Receipts:
+     `severalMarkersInOneCallAggregateOverTheSameGroups`,
+     `twoAggregationsOfTheCallersOwnWithTwoNamesKeepTheirOwnResults`,
+     `twoAggregationsWithOneNameFromTwoNamespacesKeepTheirOwnResults`.
+  6. **Optional columns.** Built. Receipts:
+     `noneInAColumnIsAGroupColumnWithAValue`,
+     `someOfIgnoredKeepsTheRowsWithAValueAndIsNoGroupColumn`,
+     `anAggregationMarkerInsideSomeRefuses`.
+  7. **An aggregation inside its own recursion.** Built. Receipt:
+     `anAggregationInsideItsOwnRecursionMeetsTheStrandRefusal`.
+  8. **A weighted query.** Built. Receipt:
+     `aGroupsRowHoldsNoValueInAWeightedQuery`.
+  9. **The consumer.** Built. library's `queueHead` and
+     `checkOutDenial` are written with markers, library's tests green.
+     What the application showed:
+     - **Rule 2 met a real case.** A member with no active loan has no
+       row to count, and a tier with a limit of zero must still deny.
+       `Literal.option` around the count gives the zero
+       (library's `TierTest.aTierThatLendsNothingDeniesAMemberWithNoLoans`;
+       the call without the option failed that test). The rule takes
+       five lines for it, which the human accepts for now.
+     - **A count per type.** The shipped count gave a `Long` and the
+       tier's limit is an `Integer`, so the two could not be compared.
+       pldb now ships `countInt` and `countLong`
+       (`aCountHasTheTypeItsCallerAsksFor`).
+     - **The mode restrictions written on the two rules are gone**:
+       they no longer say that the title or the member must be bound
+       for the aggregate. Neither rule was run with one free.
+  10. **The removals**, each its own change after obligation 9. One
+      is done and one waits:
+      - `Aggregate` leaves logic. Done December 3 2026, on logic
+        branch `aggregate-removal`: `Aggregate`, `Subsolve` and
+        `Watermark` are removed (logic's
+        `docs/notes/closed-mode-removal.md` obligation 8 has the list
+        of what went and which tests). pldb's 367 tests and library's
+        53 pass against a logic with that removal;
+      - the `ground()` column marker leaves pldb with the
+        `PatternGuard` change. `PatternGuard` is not built and has no
+        note of its own yet (`reads-wait-for-the-barrier.md` asks for
+        one when it is taken up).
+  11. **Graduation.** Done December 3 2026: this header, the README
+      (the section on markers), `domain-layer.md` section 2.4, and the
+      six terms in the glossary.
+- **deviations from the note as first written**:
+  - **A sum per type.** One `sum` cannot be checked by the compiler,
+    because a number has no addition of its own. The five sums are
+    five aggregations (see the face).
+  - **A marker records its owner.** A marker is claimed for one
+    literal, and a literal reads the role of a column from the markers
+    that are its own. Two literals built from one named relation keep
+    their own columns (`twoLiteralsFromOneNamedRelationHaveTheirOwnColumns`).
+  - **Four roles, not three.** `some(ignored())` is a role of its own,
+    and it shows in the generated relation's name
+    (`someOfIgnoredAndIgnoredInOneColumnAreTwoCalls`).
+  - **An aggregated call over a source prices as the full literal**
+    (`anAggregatedCallOverASourcePricesAsTheFullLiteral`), as a
+    projected one does. It is not a fact (`anAggregatedCallIsNotAFact`).
+  - **An ignored input column refuses in an aggregated call too**
+    (`anIgnoredInputColumnOfAnAggregatedCallRefuses`).
+  - **Not tested:** a call for one group followed by a call for all
+    groups of the same relation, and the wording of the error when a
+    sum leaves its type (a bare `ArithmeticException`).
 - **deferred, each with the event that reopens it**:
   - **pushdown** of an aggregated call to its source as one grouped
     statement: reopens on the first real query that fetches a table to
@@ -111,12 +158,14 @@ This reads: per `isbn`, the smallest reservation id, in `minR`. The
 call is an ordinary literal. Its rows are one per group: the group
 columns and the result.
 
-Each column of the call has one of three roles:
+Each column of the call has one of four roles:
 
 - a column that holds a variable or a value is a **group column**;
 - a column that holds an aggregation marker is aggregated, and the
   result is unified with the variable inside the marker;
-- a column that holds `ignored()` is neither grouped nor in the result.
+- a column that holds `ignored()` is neither grouped nor in the result;
+- a column that holds `some(ignored())` is the same, and only the rows
+  where it holds a value are read (rule 9).
 
 ## The rules
 
@@ -166,8 +215,8 @@ Each column of the call has one of three roles:
    column with a value. `some(ignored())` keeps only the rows that hold
    a value and is not a group column. An aggregation marker inside
    `some` aggregates the values inside and skips the rows with none,
-   as SQL's `MAX(col)` skips NULL; `some(count(n))` is SQL's
-   `COUNT(col)` and `count(n)` its `COUNT(*)`. This last form is ruled
+   as SQL's `MAX(col)` skips NULL; `some(countLong(n))` is SQL's
+   `COUNT(col)` and `countLong(n)` its `COUNT(*)`. This last form is ruled
    and not built in this build.
 10. **An aggregation is identified by its namespace and its name.**
     Two collectors cannot be compared, so the name stands for the
@@ -189,16 +238,23 @@ Each column of the call has one of three roles:
 - `Aggregation<T, R>`: our interface. In this build it gives the Java
   `Collector` that computes in memory, and nothing more.
 - `Aggregations`: the aggregations a source can later recognise:
-  `min()`, `max()`, `count()`, `sumInt()`, `sumLong()`, `sumDouble()`,
-  `mean()`, and `of(namespace, name, collector)` for an aggregation of
-  the user's own, over any type a column holds. `min` and `max` ask
+  `min()`, `max()`, `countInt()`, `countLong()`, `sumInt()`, `sumLong()`, `sumDouble()`,
+  `sumBigInteger()`, `sumBigDecimal()`, `mean()`, and
+  `of(namespace, name, collector)` for an aggregation of the user's
+  own, over any type a column holds. `min` and `max` ask
   for a `Comparable`; a comparator or a pairwise function goes through
   `of`. The namespace and the name are the aggregation's identity
-  (rule 10).
+  (rule 10). A sum has a name for each type it adds, because a number
+  has no addition of its own for the compiler to check: the sums of
+  two types over one column are two relations with a table each, and
+  a source can tell from the name which type to give back. The
+  addition is exact, so a sum that leaves its type refuses, and a
+  value of another type than the sum's refuses by the sum and the
+  type.
 - `aggregating(aggregation, variable)`: the one marker. It has the
   type of the column and holds a variable of the aggregation's result
   type.
-- `min(x)`, `max(x)`, `count(x)`, `sumInt(x)` and the others: named
+- `min(x)`, `max(x)`, `countLong(x)`, `sumInt(x)` and the others: named
   markers, each one line over `aggregating`.
 
 There is no builder terminal and no lambda. The literal form of an
@@ -206,8 +262,8 @@ aggregate is a rule whose body is a marked call.
 
 ## The mechanism
 
-A call that holds markers is a call of a generated rule. `ignored()`
-does this today:
+A call that holds markers is a call of a generated rule. With
+`ignored()` alone:
 
 ```
 person(name, ignored())
@@ -226,8 +282,8 @@ feePerMember(m, total) :- total is the sum of fee over every row loan(id, m, fee
 - **The builder chooses once per call**, among three outcomes: no
   marker gives the plain literal; `ignored()` alone gives the
   projecting literal, as today; any aggregation marker gives the
-  aggregating literal. The code behind `ignored()` does not change,
-  except that the choice moves to one place.
+  aggregating literal. The head of the generated rule is built the
+  same way for both (`GeneratedHead`); they differ in the body.
 - **The aggregating literal handles `ignored()` itself.** In an
   aggregated call an ignored column is a column that is not a group
   column. The head of the generated rule is the group columns and the
@@ -265,12 +321,15 @@ magic variable follows.
 
 ## What it buys and what it does not
 
-Promised, none held:
+Held, by the tests named above and by library's two rules:
 
 - aggregations over any type, where logic's `Aggregate` has `sum`,
   `min` and `max` over `Integer` only;
 - no mode restriction written into the rule, and no `Barrier` or
-  `Watermark` to place by hand;
+  `Watermark` to place by hand.
+
+Promised:
+
 - a shape that a source can push down: a marker on a literal that
   reads one table is one grouped statement.
 
