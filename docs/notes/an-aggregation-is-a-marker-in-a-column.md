@@ -239,7 +239,9 @@ Each column of the call has one of four roles:
   `Collector` that computes in memory, and nothing more.
 - `Aggregations`: the aggregations a source can later recognise:
   `min()`, `max()`, `countInt()`, `countLong()`, `sumInt()`, `sumLong()`, `sumDouble()`,
-  `sumBigInteger()`, `sumBigDecimal()`, `mean()`, and
+  `sumBigInteger()`, `sumBigDecimal()`, `mean()`, `bagof()` (the
+  group's values as a list in their own order, a value once for each
+  row that has it), and
   `of(namespace, name, collector)` for an aggregation of the user's
   own, over any type a column holds. `min` and `max` ask
   for a `Comparable`; a comparator or a pairwise function goes through

@@ -144,8 +144,9 @@ loan(db, countInt(loans), ignored(), member)          // loans per member
 loan(db, min(first), ignored(), lval(7))              // member 7's first loan
 ```
 
-`min`, `max`, `mean`, a count per type (`countInt`, `countLong`) and
-a sum per type (`sumInt` to `sumBigDecimal`) are shipped; `aggregating(Aggregations.of(...), x)`
+`min`, `max`, `mean`, a count per type (`countInt`, `countLong`),
+a sum per type (`sumInt` to `sumBigDecimal`) and `bagof`, the group's
+values as a sorted list, are shipped; `aggregating(Aggregations.of(...), x)`
 takes a `Collector` of your own. A group with no rows gives no row, so
 a count is never zero; `Literal.option` around the call gives the
 `none()` to read as zero. The aggregation runs in memory over the rows
