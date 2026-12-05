@@ -49,7 +49,6 @@ import org.clauseway.pldb.AnswerProducer;
 import org.clauseway.pldb.AnswerSource;
 import org.clauseway.pldb.inmemory.AnswerStore;
 import org.clauseway.pldb.relations.aggregations.Aggregation;
-import org.clauseway.pldb.relations.aggregations.Aggregations;
 import org.clauseway.pldb.relations.Relation;
 import org.clauseway.pldb.relations.markers.Aggregating;
 import org.junit.Test;
@@ -372,7 +371,7 @@ public class AggregatingTest {
 	public void aCallForOneGroupIsAnsweredFromTheTableOfAllGroups() {
 		Recording source = new Recording(db());
 		AtomicInteger aggregated = new AtomicInteger();
-		Aggregation<Integer, Long> counted = Aggregations.of(AggregatingTest.class, "counted", Collectors.collectingAndThen(
+		Aggregation<Integer, Long> counted = Aggregation.of(AggregatingTest.class, "counted", Collectors.collectingAndThen(
 				Collectors.<Integer> counting(), reservations -> {
 					aggregated.incrementAndGet();
 					return reservations;
@@ -411,9 +410,9 @@ public class AggregatingTest {
 
 	@Test(timeout = 5000)
 	public void twoAggregationsWithOneNameFromTwoNamespacesKeepTheirOwnResults() {
-		Aggregation<Integer, Integer> plain = Aggregations.of(AggregatingTest.class, "total",
+		Aggregation<Integer, Integer> plain = Aggregation.of(AggregatingTest.class, "total",
 				Collectors.summingInt(member -> member));
-		Aggregation<Integer, Integer> tenfold = Aggregations.of(Recording.class, "total",
+		Aggregation<Integer, Integer> tenfold = Aggregation.of(Recording.class, "total",
 				Collectors.summingInt(member -> 10 * member));
 		AnswerStore db = db();
 		Unifiable<String> isbn = lvar();
@@ -438,9 +437,9 @@ public class AggregatingTest {
 
 	@Test(timeout = 5000)
 	public void twoAggregationsOfTheCallersOwnWithTwoNamesKeepTheirOwnResults() {
-		Aggregation<Integer, Integer> plain = Aggregations.of(AggregatingTest.class, "total",
+		Aggregation<Integer, Integer> plain = Aggregation.of(AggregatingTest.class, "total",
 				Collectors.summingInt(member -> member));
-		Aggregation<Integer, Integer> tenfold = Aggregations.of(AggregatingTest.class, "tenfold",
+		Aggregation<Integer, Integer> tenfold = Aggregation.of(AggregatingTest.class, "tenfold",
 				Collectors.summingInt(member -> 10 * member));
 		AnswerStore db = db();
 		Unifiable<String> isbn = lvar();

@@ -8,7 +8,6 @@ import java.math.BigInteger;
 import lombok.Getter;
 import org.clauseway.logic.unification.structures.LList;
 import org.clauseway.pldb.relations.aggregations.Aggregation;
-import org.clauseway.pldb.relations.aggregations.Aggregations;
 import org.clauseway.logic.unification.terms.Unifiable;
 
 /**
@@ -40,46 +39,46 @@ public final class Aggregating<T, R> extends MagicVar<T> {
 	}
 
 	public static <T extends Comparable<? super T>> Unifiable<T> min(Unifiable<T> result) {
-		return aggregating(Aggregations.min(), result);
+		return aggregating(Aggregation.min(), result);
 	}
 
 	public static <T extends Comparable<? super T>> Unifiable<T> max(Unifiable<T> result) {
-		return aggregating(Aggregations.max(), result);
+		return aggregating(Aggregation.max(), result);
 	}
 
 	public static <T extends Comparable<? super T>> Unifiable<T> bagof(Unifiable<LList<T>> result) {
-		return aggregating(Aggregations.bagof(), result);
+		return aggregating(Aggregation.bagof(), result);
 	}
 
 	public static <T> Unifiable<T> countInt(Unifiable<Integer> result) {
-		return aggregating(Aggregations.countInt(), result);
+		return aggregating(Aggregation.countInt(), result);
 	}
 
 	public static <T> Unifiable<T> countLong(Unifiable<Long> result) {
-		return aggregating(Aggregations.countLong(), result);
+		return aggregating(Aggregation.countLong(), result);
 	}
 
 	public static Unifiable<Integer> sumInt(Unifiable<Integer> result) {
-		return aggregating(Aggregations.sumInt(), result);
+		return aggregating(Aggregation.sumInt(), result);
 	}
 
 	public static Unifiable<Long> sumLong(Unifiable<Long> result) {
-		return aggregating(Aggregations.sumLong(), result);
+		return aggregating(Aggregation.sumLong(), result);
 	}
 
 	public static Unifiable<Double> sumDouble(Unifiable<Double> result) {
-		return aggregating(Aggregations.sumDouble(), result);
+		return aggregating(Aggregation.sumDouble(), result);
 	}
 
 	public static Unifiable<BigInteger> sumBigInteger(Unifiable<BigInteger> result) {
-		return aggregating(Aggregations.sumBigInteger(), result);
+		return aggregating(Aggregation.sumBigInteger(), result);
 	}
 
 	public static Unifiable<BigDecimal> sumBigDecimal(Unifiable<BigDecimal> result) {
-		return aggregating(Aggregations.sumBigDecimal(), result);
+		return aggregating(Aggregation.sumBigDecimal(), result);
 	}
 
 	public static <T extends Number> Unifiable<T> mean(Unifiable<Double> result) {
-		return aggregating(Aggregations.mean(), result);
+		return aggregating(Aggregation.mean(), result);
 	}
 }
