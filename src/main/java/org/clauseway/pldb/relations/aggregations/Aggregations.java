@@ -13,6 +13,7 @@ import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import org.clauseway.logic.finitedomain.capabilities.Arithmetic;
+import org.clauseway.logic.unification.structures.LList;
 
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class Aggregations {
@@ -27,6 +28,17 @@ public final class Aggregations {
 	public static <T extends Comparable<? super T>> Aggregation<T, T> max() {
 		return shipped("max", Collectors.collectingAndThen(
 				Collectors.maxBy(Comparator.<T> naturalOrder()), Optional::get));
+	}
+
+	/**
+	 * The values of the group as a list, in the values' own order, so the
+	 * list is the same in whatever order the rows came. A value that two
+	 * rows hold is in the list twice. An empty group gives no row, as for
+	 * every aggregation, so the list is never empty.
+	 */
+	public static <T extends Comparable<? super T>> Aggregation<T, LList<T>> bagof() {
+		return shipped("bagof", Collectors.collectingAndThen(Collectors.<T> toList(),
+				values -> LList.ofAll(values.stream().sorted().collect(Collectors.toList())).get()));
 	}
 
 	/**

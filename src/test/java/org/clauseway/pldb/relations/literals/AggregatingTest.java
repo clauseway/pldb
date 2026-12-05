@@ -12,6 +12,7 @@ import static org.clauseway.logic.unification.structures.LOption.some;
 import static org.clauseway.logic.unification.terms.LVal.lval;
 import static org.clauseway.logic.unification.terms.LVar.lvar;
 import static org.clauseway.pldb.relations.markers.Aggregating.aggregating;
+import static org.clauseway.pldb.relations.markers.Aggregating.bagof;
 import static org.clauseway.pldb.relations.markers.Aggregating.countInt;
 import static org.clauseway.pldb.relations.markers.Aggregating.countLong;
 import static org.clauseway.pldb.relations.markers.Aggregating.max;
@@ -41,6 +42,7 @@ import org.clauseway.logic.solving.Answer;
 import org.clauseway.logic.solving.Call;
 import org.clauseway.logic.solving.Measure;
 import org.clauseway.logic.solving.Query;
+import org.clauseway.logic.unification.structures.LList;
 import org.clauseway.logic.unification.structures.LOption;
 import org.clauseway.logic.unification.terms.Unifiable;
 import org.clauseway.pldb.AnswerProducer;
@@ -220,6 +222,46 @@ public class AggregatingTest {
 
 		assertThat(rows(queued(db(), ignored(), isbn, sumInt(members)), isbn, members))
 				.containsExactly("{({dune}, {4})}", "{({emma}, {3})}");
+	}
+
+	/** The lists a bagof gives for the title, one per answer, as Java lists. */
+	private static <T extends Comparable<? super T>> List<List<T>> bags(
+			Function<Unifiable<LList<T>>, Goal> call) {
+		Unifiable<LList<T>> bag = lvar();
+		return Query.of(call.apply(bag)).solve(bag)
+				.map(reified -> reified.get().toValueStream().collect(Collectors.toList()))
+				.collect(Collectors.toList());
+	}
+
+	@Test(timeout = 5000)
+	public void aBagofListsTheValuesOfTheGroupInTheirOwnOrder() {
+		// "dune" is reserved under the ids 12, 4 and 9, stored in that order
+		assertThat(AggregatingTest.<Integer> bags(ids -> queued(db(), bagof(ids), lval("dune"), ignored())))
+				.containsExactly(Arrays.asList(4, 9, 12));
+		assertThat(AggregatingTest.<Integer> bags(ids -> reservation(db(), bagof(ids), lval("dune"), ignored())))
+				.containsExactly(Arrays.asList(4, 9, 12));
+	}
+
+	@Test(timeout = 5000)
+	public void aBagofHoldsAValueOnceForEachRowThatHasIt() {
+		// member 1 reserved "dune" twice: the ids keep the two rows apart
+		assertThat(AggregatingTest.<Integer> bags(members -> queued(db(), ignored(), lval("dune"), bagof(members))))
+				.containsExactly(Arrays.asList(1, 1, 2));
+	}
+
+	@Test(timeout = 5000)
+	public void aBagofGivesNoListForAnEmptyGroup() {
+		assertThat(AggregatingTest.<Integer> bags(ids -> queued(db(), bagof(ids), lval("ulysses"), ignored())))
+				.isEmpty();
+	}
+
+	@Test(timeout = 5000)
+	public void aBagofGivesOneListPerGroup() {
+		Unifiable<String> isbn = lvar();
+		Unifiable<LList<Integer>> ids = lvar();
+
+		assertThat(rows(queued(db(), bagof(ids), isbn, ignored()), isbn, ids))
+				.containsExactly("{({dune}, {({4}, {9}, {12})})}", "{({emma}, {({7})})}");
 	}
 
 	@Test(timeout = 5000)
